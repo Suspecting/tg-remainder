@@ -35,6 +35,7 @@ from app.web.routes.payments import router as payments_router
 from app.web.routes.plans import router as plans_router
 from app.web.routes.settings import router as settings_router
 from app.web.routes.subscriptions import router as subscriptions_router
+from app.web.routes.telegram_access import router as telegram_access_router
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +160,7 @@ def create_app(
     app.include_router(plans_router)
     app.include_router(payments_router)
     app.include_router(notifications_router)
+    app.include_router(telegram_access_router)
     app.include_router(settings_router)
     app.include_router(imports_router)
     app.include_router(audit_router)

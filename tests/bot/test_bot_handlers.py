@@ -214,3 +214,31 @@ async def test_chatid_returns_only_caller_and_chat_ids(db_factory, fake_clock: F
     text = upd.message.reply_text.call_args.args[0]
     assert "-1001234567890" in text
     assert "777" in text
+
+
+async def test_db_added_admin_allowed_live_without_restart(
+    db_factory, fake_clock: FakeClock
+) -> None:
+    from app.services.telegram_access_service import add_extra_admin
+
+    runtime = BotRuntime(
+        session_factory=db_factory,
+        admin_ids=frozenset({999}),  # user 555 is NOT in .env root admins
+        notify_ids=frozenset({999}),
+        clock=fake_clock,
+    )
+    ctx = _make_context(runtime)
+
+    # Blocked before adding
+    upd1 = _make_update(user_id=555)
+    await cmd_stats(upd1, ctx)
+    upd1.message.reply_text.assert_not_awaited()
+
+    # Allowed immediately after DB insert (no restart)
+    async with db_factory() as session:
+        await add_extra_admin(session, raw_id="555", label="Tester")
+        await session.commit()
+
+    upd2 = _make_update(user_id=555)
+    await cmd_stats(upd2, ctx)
+    upd2.message.reply_text.assert_awaited_once()

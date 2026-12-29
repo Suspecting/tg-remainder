@@ -11,6 +11,7 @@ from telegram.ext import ContextTypes
 from app.bot.context import BotRuntime, get_runtime
 from app.domain.enums import ActorType
 from app.services.audit_service import record_audit
+from app.services.telegram_access_service import get_effective_admin_ids
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +51,15 @@ async def verify_admin(
     """Return BotRuntime if caller is allowlisted, else silently drop & log."""
     runtime = get_runtime(context)
     user = update.effective_user
-    if user is None or user.id not in runtime.admin_ids:
+    allowed = False
+    if user is not None:
+        if user.id in runtime.admin_ids:
+            allowed = True
+        else:
+            async with runtime.session_factory() as session:
+                effective = await get_effective_admin_ids(session, runtime.admin_ids)
+            allowed = user.id in effective
+    if user is None or not allowed:
         await _log_unauthorized(
             runtime,
             user_id=user.id if user else None,

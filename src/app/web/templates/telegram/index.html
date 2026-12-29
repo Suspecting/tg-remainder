@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}Telegram Access — TG Reminder{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Telegram Access</h1>
+    <p class="page-subtitle">Add or remove bot admins and notification chats/groups live — no redeploy or restart needed.</p>
+  </div>
+</div>
+
+<div class="alert alert-info">
+  To find any ID safely, send <strong><code>/chatid@tgremainderbot</code></strong> inside a group or DM to the bot.
+  Personal User IDs are positive (e.g. <code>5902764030</code>); group/supergroup Chat IDs are negative (e.g. <code>-1001234567890</code>).
+</div>
+
+<div class="grid-even">
+  <section class="card card-flush">
+    <div class="card-head">
+      <h2 class="card-title no-margin">Bot Admins (Commands &amp; Buttons)</h2>
+    </div>
+    <div class="section-pad">
+      <form method="post" action="/telegram/admins/add">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="adm_id">Telegram User ID *</label>
+            <input id="adm_id" type="text" name="telegram_id" placeholder="e.g. 123456789" required>
+          </div>
+          <div class="form-group">
+            <label for="adm_label">Label (optional)</label>
+            <input id="adm_label" type="text" name="label" placeholder="e.g. Tester / Partner">
+          </div>
+        </div>
+        <div class="actions-row">
+          <label class="checkbox-row">
+            <input type="checkbox" name="also_notify" value="true">
+            Also send renewal alerts to this user's DM
+          </label>
+          <button type="submit" class="btn btn-primary btn-sm">Add Admin</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>User ID</th>
+            <th>Label</th>
+            <th>Status</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for rid in root_admin_ids %}
+            <tr>
+              <td class="mono tabular">{{ rid }}</td>
+              <td>Owner (.env)</td>
+              <td><span class="badge badge-slate">Locked</span></td>
+              <td class="text-right soft">—</td>
+            </tr>
+          {% endfor %}
+          {% for e in extra_admins %}
+            <tr>
+              <td class="mono tabular">{{ e.id }}</td>
+              <td>{{ e.label or '—' }}</td>
+              <td>
+                {% if e.is_active %}
+                  <span class="badge badge-green">Active</span>
+                {% else %}
+                  <span class="badge badge-zinc">Paused</span>
+                {% endif %}
+              </td>
+              <td class="text-right">
+                <div class="actions-row actions-end">
+                  <form method="post" action="/telegram/admins/{{ e.id }}/toggle">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-sm btn-secondary">{{ 'Pause' if e.is_active else 'Enable' }}</button>
+                  </form>
+                  <form method="post" action="/telegram/admins/{{ e.id }}/remove" data-confirm="Remove Telegram Admin ID {{ e.id }}?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-sm btn-danger">Remove</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card card-flush">
+    <div class="card-head">
+      <h2 class="card-title no-margin">Alert Recipients (DMs &amp; Groups)</h2>
+    </div>
+    <div class="section-pad">
+      <form method="post" action="/telegram/notify/add">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="not_id">Chat or Group ID *</label>
+            <input id="not_id" type="text" name="chat_id" placeholder="e.g. -1001234567890" required>
+          </div>
+          <div class="form-group">
+            <label for="not_label">Label (optional)</label>
+            <input id="not_label" type="text" name="label" placeholder="e.g. Testing Group">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Add Recipient</button>
+      </form>
+    </div>
+
+    <div class="section-divider">
+      <form method="post" action="/telegram/notify/root" class="actions-row">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="checkbox-row">
+          <input type="checkbox" name="notify_root_admins" value="true" {% if notify_root %}checked{% endif %}>
+          Send alerts to Owner .env chat(s) ({{ root_notify_ids|join(', ') }})
+        </label>
+        <button type="submit" class="btn btn-sm btn-secondary">Save</button>
+      </form>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Chat ID</th>
+            <th>Label</th>
+            <th>Status</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if not extra_notify %}
+            <tr><td colspan="4" class="empty-state">No extra chats or groups added yet.</td></tr>
+          {% endif %}
+          {% for e in extra_notify %}
+            <tr>
+              <td class="mono tabular">{{ e.id }}</td>
+              <td>{{ e.label or '—' }}</td>
+              <td>
+                {% if e.is_active %}
+                  <span class="badge badge-green">Active</span>
+                {% else %}
+                  <span class="badge badge-zinc">Paused</span>
+                {% endif %}
+              </td>
+              <td class="text-right">
+                <div class="actions-row actions-end">
+                  <form method="post" action="/telegram/notify/{{ e.id }}/test">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-sm btn-secondary">Test</button>
+                  </form>
+                  <form method="post" action="/telegram/notify/{{ e.id }}/toggle">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-sm btn-secondary">{{ 'Pause' if e.is_active else 'Enable' }}</button>
+                  </form>
+                  <form method="post" action="/telegram/notify/{{ e.id }}/remove" data-confirm="Remove Chat ID {{ e.id }}?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-sm btn-danger">Remove</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

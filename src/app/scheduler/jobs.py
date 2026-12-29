@@ -20,6 +20,7 @@ from app.services.notification_service import (
     run_reminder_sweep,
 )
 from app.services.settings_service import load_settings
+from app.services.telegram_access_service import get_effective_notify_ids
 
 logger = logging.getLogger(__name__)
 
@@ -52,13 +53,17 @@ class ReminderScheduler:
         return bool(self._scheduler.running)
 
     async def _run_sweep(self) -> None:
-        if self._sender is None or not self._recipient_chat_ids:
+        if self._sender is None:
             return
         try:
+            async with self._session_factory() as session:
+                recipients = await get_effective_notify_ids(session, self._recipient_chat_ids)
+            if not recipients:
+                return
             summary = await run_reminder_sweep(
                 session_factory=self._session_factory,
                 sender=self._sender,
-                recipient_chat_ids=self._recipient_chat_ids,
+                recipient_chat_ids=recipients,
                 clock=self._clock,
             )
             logger.info(

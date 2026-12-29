@@ -341,6 +341,7 @@ tbody tr:hover { background: #fafafa; }
 
 .card-flush .empty-state { padding: 28px 18px; }
 .section-divider { border-top: 1px solid var(--border); padding: 14px 18px; }
+.section-pad { padding: 14px 18px; border-bottom: 1px solid var(--border); }
 
 /* Badges — flat hairline pills */
 .badge {

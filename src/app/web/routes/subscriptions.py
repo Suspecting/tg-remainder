@@ -37,6 +37,7 @@ from app.services.subscription_service import (
     snooze_subscription,
     update_subscription,
 )
+from app.services.telegram_access_service import get_effective_notify_ids
 from app.services.template_service import (
     build_telegram_url,
     build_template_context,
@@ -522,23 +523,25 @@ async def subscription_status_submit(
 async def subscription_send_reminder(
     subscription_id: int,
     request: Request,
+    db: AsyncSession = Depends(get_db),
     admin: AdminUser = Depends(require_admin),
     settings: Settings = Depends(get_settings_dep),
     clock: Clock = Depends(get_clock_dep),
     _csrf: None = Depends(verify_csrf),
 ):
     sender = getattr(request.app.state, "telegram_sender", None)
-    if sender is None or not settings.notify_id_set:
+    recipients = await get_effective_notify_ids(db, settings.notify_id_set)
+    if sender is None or not recipients:
         return redirect_with_flash(
             f"/subscriptions/{subscription_id}",
-            "Telegram bot is not connected. Set TELEGRAM_BOT_TOKEN and ADMIN_TELEGRAM_IDS.",
+            "Telegram bot has no active recipients. Check Telegram Access or .env settings.",
             "error",
         )
     sent, failed = await send_manual_reminder(
         session_factory=request.app.state.session_factory,
         sender=sender,
         subscription_id=subscription_id,
-        recipient_chat_ids=settings.notify_id_set,
+        recipient_chat_ids=recipients,
         clock=clock,
         actor_type=ActorType.WEB_ADMIN,
         actor_id=admin.username,
