@@ -195,3 +195,22 @@ async def test_settings_command_and_template_switch(db_factory, fake_clock: Fake
     await st_pay_save(upd_pay, ctx)
     async with db_factory() as session:
         assert (await load_settings(session)).payment_info == "UPI: myshop@upi"
+
+
+async def test_chatid_returns_only_caller_and_chat_ids(db_factory, fake_clock: FakeClock) -> None:
+    from app.bot.handlers.commands import cmd_chatid
+
+    upd = _make_update(user_id=777)
+    upd.effective_chat = SimpleNamespace(id=-1001234567890, type="supergroup")
+    ctx = _make_context(
+        BotRuntime(
+            session_factory=db_factory,
+            admin_ids=frozenset({999}),
+            notify_ids=frozenset({999}),
+            clock=fake_clock,
+        )
+    )
+    await cmd_chatid(upd, ctx)
+    text = upd.message.reply_text.call_args.args[0]
+    assert "-1001234567890" in text
+    assert "777" in text

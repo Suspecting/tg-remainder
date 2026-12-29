@@ -13,6 +13,7 @@ from app.bot.handlers.actions import handle_callback_action
 from app.bot.handlers.add_flow import build_add_conversation
 from app.bot.handlers.commands import (
     cmd_cancel,
+    cmd_chatid,
     cmd_check,
     cmd_expired,
     cmd_expiring,
@@ -67,6 +68,7 @@ def build_bot_application(
     app.add_handler(CommandHandler("search", cmd_search))
     app.add_handler(CommandHandler("check", cmd_check))
     app.add_handler(CommandHandler("settings", cmd_settings))
+    app.add_handler(CommandHandler("chatid", cmd_chatid))
     app.add_handler(CommandHandler("cancel", cmd_cancel))
 
     app.add_handler(CallbackQueryHandler(settings_open_cb, pattern=r"^st:view$"))
@@ -87,6 +89,7 @@ async def start_bot(app: Application, settings: Settings) -> None:
             BotCommand("check", "Open subscription card by ID"),
             BotCommand("add", "Add customer & subscription"),
             BotCommand("settings", "Payment info, language & reminder time"),
+            BotCommand("chatid", "Show this chat ID and your user ID"),
             BotCommand("stats", "Counts & monthly revenue"),
             BotCommand("help", "Show all commands"),
         ]

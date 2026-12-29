@@ -31,6 +31,7 @@ HELP_TEXT = (
     "/check &lt;id&gt; — Open subscription card with copy message &amp; buttons\n"
     "/add — Add new customer &amp; subscription step-by-step\n"
     "/settings — Update UPI/payment info, English/Hinglish msg &amp; time\n"
+    "/chatid — Show current Chat ID and your User ID (no data exposed)\n"
     "/cancel — Cancel current interactive flow"
 )
 
@@ -212,6 +213,19 @@ async def cmd_check(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         parse_mode=ParseMode.HTML,
         reply_markup=to_inline_keyboard(buttons),
         disable_web_page_preview=True,
+    )
+
+
+async def cmd_chatid(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Reply with caller's own chat_id & user_id only (safe helper for group onboarding)."""
+    if update.message is None or update.effective_chat is None or update.effective_user is None:
+        return
+    chat = update.effective_chat
+    user = update.effective_user
+    await update.message.reply_text(
+        f"Chat ID: <code>{chat.id}</code> ({chat.type})\n"
+        f"Your User ID: <code>{user.id}</code>",
+        parse_mode=ParseMode.HTML,
     )
 
 

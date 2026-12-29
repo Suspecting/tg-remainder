@@ -6,7 +6,10 @@
     <h1 class="page-title">Payment Ledger</h1>
     <p class="page-subtitle">Immutable audit ledger of renewals across Telegram bot and Web panel. Completed total shown: <strong class="tabular">{{ completed_total_minor|money(app_settings.default_currency) }}</strong></p>
   </div>
-  <a href="/export/payments" class="btn btn-secondary">Export CSV</a>
+  <div class="actions-row">
+    <a href="/export/payments" class="btn btn-secondary">Export CSV</a>
+    <a href="/export/payments.docx" class="btn btn-secondary">Export DOCX</a>
+  </div>
 </div>
 
 <div class="card mb-3">

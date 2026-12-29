@@ -14,6 +14,12 @@ from app.db.models import AdminUser
 from app.domain.enums import ActorType
 from app.domain.errors import ValidationDomainError
 from app.services.audit_service import record_audit
+from app.services.docx_export_service import (
+    export_customers_docx,
+    export_full_report_docx,
+    export_payments_docx,
+    export_subscriptions_docx,
+)
 from app.services.export_service import (
     ParsedImportRow,
     commit_import_rows,
@@ -180,8 +186,13 @@ async def imports_commit(
     )
 
 
+_DOCX_MEDIA_TYPE = (
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+)
+
+
 @router.get("/export/{entity}")
-async def export_csv(
+async def export_data(
     entity: str,
     db: AsyncSession = Depends(get_db),
     admin: AdminUser = Depends(require_admin),
@@ -189,6 +200,9 @@ async def export_csv(
 ):
     app_settings = await load_settings(db)
     today = clock.today(app_settings.timezone)
+    content: str | bytes
+    media_type = "text/csv; charset=utf-8"
+
     if entity == "customers":
         content = await export_customers_csv(db)
         filename = f"customers_{today.isoformat()}.csv"
@@ -198,6 +212,37 @@ async def export_csv(
     elif entity == "payments":
         content = await export_payments_csv(db, tz_name=app_settings.timezone)
         filename = f"payments_{today.isoformat()}.csv"
+    elif entity == "customers.docx":
+        content = await export_customers_docx(db, tz_name=app_settings.timezone)
+        filename = f"customers_{today.isoformat()}.docx"
+        media_type = _DOCX_MEDIA_TYPE
+    elif entity == "subscriptions.docx":
+        content = await export_subscriptions_docx(
+            db,
+            today=today,
+            tz_name=app_settings.timezone,
+            expiring_window_days=app_settings.expiring_window_days,
+        )
+        filename = f"subscriptions_{today.isoformat()}.docx"
+        media_type = _DOCX_MEDIA_TYPE
+    elif entity == "payments.docx":
+        content = await export_payments_docx(
+            db,
+            tz_name=app_settings.timezone,
+            default_currency=app_settings.default_currency,
+        )
+        filename = f"payments_{today.isoformat()}.docx"
+        media_type = _DOCX_MEDIA_TYPE
+    elif entity == "report.docx":
+        content = await export_full_report_docx(
+            db,
+            today=today,
+            tz_name=app_settings.timezone,
+            expiring_window_days=app_settings.expiring_window_days,
+            default_currency=app_settings.default_currency,
+        )
+        filename = f"tg_remainder_report_{today.isoformat()}.docx"
+        media_type = _DOCX_MEDIA_TYPE
     else:
         return Response("Unknown export type", status_code=404)
 
@@ -211,6 +256,6 @@ async def export_csv(
     await db.commit()
     return Response(
         content=content,
-        media_type="text/csv; charset=utf-8",
+        media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

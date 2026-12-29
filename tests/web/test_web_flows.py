@@ -198,6 +198,10 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
             "/export/customers",
             "/export/subscriptions",
             "/export/payments",
+            "/export/customers.docx",
+            "/export/subscriptions.docx",
+            "/export/payments.docx",
+            "/export/report.docx",
             "/imports/template",
         ]:
             resp = client.get(path)
