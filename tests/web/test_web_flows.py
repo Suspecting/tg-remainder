@@ -127,7 +127,7 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
             "/subscriptions/new",
             data={
                 "csrf_token": csrf,
-                "main_heading": "Rain Bot",
+                "main_heading": "Rein Bot",
                 "plan_id": "1",
                 "full_name": "Rahul <script>alert(1)</script>",
                 "contact_app": "Telegram",
@@ -207,8 +207,17 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
         )
         assert r_send.status_code == 303
         assert len(sender.messages) == 1
-        assert sender.messages[0].html_text.startswith("<b>RAIN BOT</b>\n")
-        assert "<pre>" in sender.messages[0].html_text
+        card_html = sender.messages[0].html_text
+        assert card_html.startswith("<b>REIN BOT</b>\n")
+        assert "<b>Plan:</b> 1 MONTH BOTS" in card_html
+        assert "<b>Customer Name:</b>" in card_html
+        assert "<b>Contact App:</b> Telegram" in card_html
+        assert "<b>Bot Tag:</b> @tradingbot" in card_html
+        assert "<b>Account Name:</b> @rahul_web" in card_html
+        assert "<b>Renew Date:</b>" in card_html
+        assert "<b>Price ₹:</b> ₹499" in card_html
+        assert "<b>Price $:</b> $6" in card_html
+        assert "<pre>" in card_html
 
         # 13. All main pages render 200 OK (and /payments returns 404)
         assert client.get("/payments").status_code == 404

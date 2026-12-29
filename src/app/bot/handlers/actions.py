@@ -276,10 +276,16 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
             if result.already_applied
             else "Subscription Extended!"
         )
+        heading_line = (
+            f"<b>{html.escape(sub.main_heading.strip().upper())}</b>\n"
+            if sub.main_heading and sub.main_heading.strip()
+            else ""
+        )
         text = (
+            f"{heading_line}"
             f"✅ <b>{heading}</b>\n\n"
-            f"👤 <b>Customer:</b> {html.escape(sub.customer.full_name)}\n"
-            f"🤖 <b>Bot:</b> {html.escape(sub.bot_tag or sub.service_name)}\n"
+            f"👤 <b>Customer Name:</b> {html.escape(sub.customer.full_name)}\n"
+            f"🤖 <b>Bot Tag:</b> {html.escape(sub.bot_tag or sub.service_name)}\n"
             f"📅 <b>Renew Date:</b> {html.escape(format_date_display(pay.previous_expiry_date))} "
             f"→ <b>{html.escape(format_date_display(pay.new_expiry_date))}</b>\n"
             f"🗄 Synced to Database &amp; Web Dashboard."

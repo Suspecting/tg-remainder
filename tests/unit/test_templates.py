@@ -51,9 +51,24 @@ def test_default_templates_validate_and_render() -> None:
         telegram_username="rahul_bot",
         notes="VIP <script>x</script>",
         copyable_message=msg_hi,
-        main_heading="Rain Bot & <Test>",
+        main_heading="Rein Bot & <Test>",
+        contact_app="Telegram",
+        account_name="@rahul_bot",
+        price_inr="₹499",
+        price_usd="$6",
     )
-    assert card.startswith("<b>RAIN BOT &amp; &lt;TEST&gt;</b>\n")
+    assert card.startswith("<b>REIN BOT &amp; &lt;TEST&gt;</b>\n")
+    assert "<b>Plan:</b> 1 MONTH BOTS" in card
+    assert "<b>Customer Name:</b> Rahul &lt;Boss&gt; &amp; Co" in card
+    assert "<b>Contact App:</b> Telegram" in card
+    assert "<b>Bot Tag:</b> Trading Bot" in card
+    assert "<b>Account Name:</b> @rahul_bot" in card
+    assert "<b>Renew Date:</b> 01 Jan 2027 (in 3 days)" in card
+    assert "<b>Price ₹:</b> ₹499" in card
+    assert "<b>Price $:</b> $6" in card
+    assert "<b>Service:</b>" not in card
+    assert "<b>Contact:</b>" not in card
+    assert "<b>Note:</b>" not in card
     assert "<script>" not in card
     assert "&lt;Boss&gt; &amp; Co" in card
     assert "<pre>" in card and "</pre>" in card

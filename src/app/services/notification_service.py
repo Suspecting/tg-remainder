@@ -101,13 +101,38 @@ def build_subscription_card_payload(
     """Return (admin_card_html, copyable_plain_text, inline_button_rows)."""
     days_left = compute_days_left(sub.expiry_date, today)
     customer = sub.customer
-    plan_name = sub.plan.name if sub.plan else "Custom Plan"
+    plan_name = sub.plan.name if sub.plan else "Custom"
+    bot_tag = sub.bot_tag or sub.service_name
     phone_display = format_phone_display(customer.whatsapp_number or customer.phone)
+    curr = (sub.currency or "INR").upper()
+    if curr == "USD":
+        price_inr = ""
+        price_usd = format_minor_amount(sub.amount_minor, "USD") if sub.amount_minor > 0 else ""
+    else:
+        price_inr = format_minor_amount(sub.amount_minor, curr) if sub.amount_minor > 0 else ""
+        price_usd = (
+            format_minor_amount(sub.price_usd_minor, "USD")
+            if sub.price_usd_minor is not None and sub.price_usd_minor > 0
+            else ""
+        )
+
+    contact_app = sub.contact_app
+    if not contact_app:
+        if customer.telegram_username and (customer.whatsapp_number or customer.phone):
+            contact_app = "Telegram / WhatsApp"
+        elif customer.telegram_username:
+            contact_app = "Telegram"
+        elif customer.whatsapp_number:
+            contact_app = "WhatsApp"
+        elif customer.phone:
+            contact_app = "Phone"
+        elif customer.email:
+            contact_app = "Email"
 
     context = build_template_context(
         customer_name=customer.full_name,
-        service_name=sub.service_name,
-        plan_name=plan_name,
+        service_name=bot_tag,
+        plan_name=sub.plan.name if sub.plan else "Custom Plan",
         amount_minor=sub.amount_minor,
         currency=sub.currency,
         expiry_date=sub.expiry_date,
@@ -120,7 +145,7 @@ def build_subscription_card_payload(
     card_html = build_admin_card_html(
         reminder_type=reminder_type,
         customer_name=customer.full_name,
-        service_name=sub.service_name,
+        service_name=bot_tag,
         plan_name=plan_name,
         amount_minor=sub.amount_minor,
         currency=sub.currency,
@@ -131,6 +156,10 @@ def build_subscription_card_payload(
         notes=sub.notes,
         copyable_message=copy_msg,
         main_heading=sub.main_heading,
+        contact_app=contact_app,
+        account_name=sub.account_name,
+        price_inr=price_inr,
+        price_usd=price_usd,
     )
 
     is_expired = days_left < 0
