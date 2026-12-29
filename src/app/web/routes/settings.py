@@ -9,10 +9,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import Clock
+from app.config import Settings
 from app.db.models import AdminUser
 from app.defaults import DEFAULT_TEMPLATE_ENGLISH, DEFAULT_TEMPLATE_HINGLISH
 from app.domain.enums import ActorType
 from app.domain.errors import ValidationDomainError
+from app.services.auth_service import update_admin_credentials
 from app.services.settings_service import load_settings, update_settings
 from app.services.template_service import (
     ALLOWED_PLACEHOLDERS,
@@ -22,6 +24,7 @@ from app.services.template_service import (
 from app.web.deps import (
     get_clock_dep,
     get_db,
+    get_settings_dep,
     redirect_with_flash,
     render_page,
     require_admin,
@@ -134,3 +137,40 @@ async def settings_template_preview(
     except ValidationDomainError as exc:
         return JSONResponse({"ok": False, "error": exc.message}, status_code=400)
     return JSONResponse({"ok": True, "rendered": rendered})
+
+
+@router.post("/account")
+async def settings_update_account(
+    request: Request,
+    current_password: str = Form(""),
+    new_username: str = Form(""),
+    new_password: str = Form(""),
+    confirm_password: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+    admin: AdminUser = Depends(require_admin),
+    settings: Settings = Depends(get_settings_dep),
+    _csrf: None = Depends(verify_csrf),
+):
+    raw_token = request.cookies.get(settings.cookie_name)
+    try:
+        user_changed, pw_changed = await update_admin_credentials(
+            db,
+            admin_user=admin,
+            current_password=current_password,
+            new_username=new_username,
+            new_password=new_password,
+            confirm_password=confirm_password,
+            current_raw_token=raw_token,
+        )
+        await db.commit()
+    except ValidationDomainError as exc:
+        await db.rollback()
+        return redirect_with_flash("/settings", exc.message, "error")
+
+    if user_changed and pw_changed:
+        msg = f"Login updated: username is now '{admin.username}' and password was changed."
+    elif user_changed:
+        msg = f"Username updated to '{admin.username}'."
+    else:
+        msg = "Password updated. Other sessions have been signed out."
+    return redirect_with_flash("/settings", msg)

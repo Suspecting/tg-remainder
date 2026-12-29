@@ -246,9 +246,48 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
         )
         assert r_bad_tpl.status_code == 400
 
-        # 15. Logout destroys session
+        # 14b. Change admin username & password via /settings/account
+        assert 'action="/settings/account"' in client.get("/settings").text
+        r_bad_pw = client.post(
+            "/settings/account",
+            data={
+                "csrf_token": csrf,
+                "new_username": "owner2",
+                "current_password": "wrong-password",
+                "new_password": "NewStrongPass99",
+                "confirm_password": "NewStrongPass99",
+            },
+        )
+        assert r_bad_pw.status_code == 303
+        assert "incorrect" in r_bad_pw.headers.get("set-cookie", "").lower()
+
+        r_acct = client.post(
+            "/settings/account",
+            data={
+                "csrf_token": csrf,
+                "new_username": "owner2",
+                "current_password": "SuperSecret123!",
+                "new_password": "NewStrongPass99",
+                "confirm_password": "NewStrongPass99",
+            },
+        )
+        assert r_acct.status_code == 303
+        assert "owner2" in r_acct.headers.get("set-cookie", "")
+
+        # 15. Logout destroys session; old login fails and new login works
         assert client.post("/logout", data={"csrf_token": csrf}).status_code == 303
         assert client.get("/").status_code == 303
+
+        r_old = client.post(
+            "/login",
+            data={"csrf_token": csrf, "username": "owner", "password": "SuperSecret123!"},
+        )
+        assert r_old.status_code == 401
+        r_new = client.post(
+            "/login",
+            data={"csrf_token": csrf, "username": "owner2", "password": "NewStrongPass99"},
+        )
+        assert r_new.status_code == 303 and r_new.headers["location"] == "/"
 
     # Verify final DB state: 1 reused customer, TG inferred on #1, phone inferred on #2
     engine, factory = create_engine_and_factory(db_url)

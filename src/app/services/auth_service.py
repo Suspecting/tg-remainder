@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clock import Clock
 from app.db.models import AdminSession, AdminUser
 from app.domain.enums import ActorType
+from app.domain.errors import ValidationDomainError
 from app.services.audit_service import record_audit
 
 _hasher = PasswordHasher()
@@ -167,3 +168,76 @@ async def cleanup_expired_sessions(session: AsyncSession, clock: Clock) -> int:
     result = await session.execute(delete(AdminSession).where(AdminSession.expires_at <= now))
     await session.flush()
     return int(result.rowcount or 0)
+
+
+async def update_admin_credentials(
+    session: AsyncSession,
+    *,
+    admin_user: AdminUser,
+    current_password: str,
+    new_username: str,
+    new_password: str,
+    confirm_password: str,
+    current_raw_token: str | None = None,
+) -> tuple[bool, bool]:
+    """Update an admin's username and/or password after verifying the current password.
+
+    Returns (username_changed, password_changed).
+    """
+    if not verify_password(admin_user.password_hash, current_password):
+        raise ValidationDomainError("Current password is incorrect.")
+
+    clean_username = new_username.strip()
+    if len(clean_username) < 3 or len(clean_username) > 100:
+        raise ValidationDomainError("Username must be between 3 and 100 characters.")
+    if any(ch.isspace() for ch in clean_username):
+        raise ValidationDomainError("Username cannot contain spaces.")
+
+    username_changed = clean_username != admin_user.username
+    if username_changed:
+        existing = await session.scalar(
+            select(AdminUser).where(
+                AdminUser.username == clean_username,
+                AdminUser.id != admin_user.id,
+            )
+        )
+        if existing is not None:
+            raise ValidationDomainError(f"Username '{clean_username}' is already taken.")
+
+    password_changed = bool(new_password or confirm_password)
+    if password_changed:
+        if len(new_password) < 8:
+            raise ValidationDomainError("New password must be at least 8 characters.")
+        if new_password != confirm_password:
+            raise ValidationDomainError("New password and confirmation do not match.")
+
+    if not username_changed and not password_changed:
+        raise ValidationDomainError("Enter a new username or a new password to update.")
+
+    old_username = admin_user.username
+    if username_changed:
+        admin_user.username = clean_username
+    if password_changed:
+        admin_user.password_hash = hash_password(new_password)
+
+        # Revoke all other sessions for this admin while keeping the current session signed in.
+        stmt = delete(AdminSession).where(AdminSession.admin_user_id == admin_user.id)
+        if current_raw_token:
+            stmt = stmt.where(AdminSession.token_hash != hash_session_token(current_raw_token))
+        await session.execute(stmt)
+
+    await record_audit(
+        session,
+        actor_type=ActorType.WEB_ADMIN,
+        actor_id=admin_user.username,
+        action="auth.credentials_updated",
+        entity_type="admin_user",
+        entity_id=admin_user.id,
+        metadata={
+            "username_changed": username_changed,
+            "old_username": old_username if username_changed else None,
+            "password_changed": password_changed,
+        },
+    )
+    await session.flush()
+    return username_changed, password_changed

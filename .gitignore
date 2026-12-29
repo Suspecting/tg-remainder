@@ -25,3 +25,7 @@ build/
 .DS_Store
 .vscode/
 .idea/
+
+# Local VPS distribution bundles (contain pre-configured .env secrets)
+tg-reminder-vps-windows/
+tg-reminder-vps-windows.zip
