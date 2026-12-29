@@ -17,7 +17,7 @@ from telegram.ext import (
 )
 
 from app.bot.auth import verify_admin
-from app.bot.callbacks import cb_undo_prompt, cb_view, parse_callback
+from app.bot.callbacks import cb_home, cb_undo_prompt, cb_view, parse_callback
 from app.bot.handlers.commands import cmd_cancel
 from app.domain.dates import format_date_display
 from app.domain.enums import ActorType, ExtendBaseMode, PaymentSource
@@ -194,7 +194,13 @@ async def ce_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     choice = (query.data or "").split(":")[1]
     flow = context.user_data.pop("custom_ext", None)
     if choice != "yes" or not flow:
-        await query.edit_message_text("Cancelled.")
+        nav: list[InlineKeyboardButton] = []
+        if flow and flow.get("sub_id"):
+            nav.append(
+                InlineKeyboardButton("⬅ Back to Card", callback_data=cb_view(flow["sub_id"]))
+            )
+        nav.append(InlineKeyboardButton("🏠 Menu", callback_data=cb_home()))
+        await query.edit_message_text("Cancelled.", reply_markup=InlineKeyboardMarkup([nav]))
         return ConversationHandler.END
 
     base_mode = ExtendBaseMode(flow["base_mode"]) if flow.get("base_mode") else None
@@ -236,7 +242,8 @@ async def ce_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
                 [
                     InlineKeyboardButton("↩️ Undo", callback_data=cb_undo_prompt(pay.id)),
                     InlineKeyboardButton("View Card", callback_data=cb_view(pay.subscription_id)),
-                ]
+                ],
+                [InlineKeyboardButton("⬅ Back to Menu", callback_data=cb_home())],
             ]
         ),
     )

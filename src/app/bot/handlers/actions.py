@@ -12,6 +12,7 @@ from telegram.ext import ContextTypes
 from app.bot.auth import verify_admin
 from app.bot.callbacks import (
     cb_extend,
+    cb_home,
     cb_pause_confirm,
     cb_undo_confirm,
     cb_undo_prompt,
@@ -19,6 +20,8 @@ from app.bot.callbacks import (
     parse_callback,
 )
 from app.bot.formatters import format_subscription_list_page, to_inline_keyboard
+from app.bot.handlers.commands import build_start_menu
+from app.db.models import Payment
 from app.domain.dates import format_date_display
 from app.domain.enums import (
     ActorType,
@@ -91,6 +94,12 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
         return
     if parsed.action == "invalid":
         await query.answer("Invalid or expired button.", show_alert=True)
+        return
+
+    if parsed.action == "home":
+        text, kb = await build_start_menu(runtime)
+        await query.answer()
+        await _safe_edit(query, text, kb)
         return
 
     admin_actor = f"tg:{update.effective_user.id}"
@@ -204,7 +213,10 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
                         callback_data=cb_extend(sub_id, plan_id, ver, "o"),
                     )
                 ],
-                [InlineKeyboardButton("⬅ Back to Card", callback_data=cb_view(sub_id))],
+                [
+                    InlineKeyboardButton("⬅ Back to Card", callback_data=cb_view(sub_id)),
+                    InlineKeyboardButton("🏠 Menu", callback_data=cb_home()),
+                ],
             ]
         )
         await query.answer()
@@ -279,7 +291,8 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
                 [
                     InlineKeyboardButton("↩️ Undo", callback_data=cb_undo_prompt(pay.id)),
                     InlineKeyboardButton("View Card", callback_data=cb_view(sub.id)),
-                ]
+                ],
+                [InlineKeyboardButton("⬅ Back to Menu", callback_data=cb_home())],
             ]
         )
         await query.answer("Extended!" if not result.already_applied else "Already extended.")
@@ -289,14 +302,26 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
     # --- Undo confirmation prompt & execution ---
     if parsed.action == "un":
         pay_id = int(parsed.args[0])
+        sub_id_for_back: int | None = None
+        async with runtime.session_factory() as session:
+            pay_row = await session.get(Payment, pay_id)
+            if pay_row is not None:
+                sub_id_for_back = pay_row.subscription_id
         text = (
             f"↩️ <b>Undo Payment #{pay_id}?</b>\n\n"
             f"This will mark payment #{pay_id} as <b>reversed</b> and restore the "
             f"previous expiry date."
         )
+        nav_row: list[InlineKeyboardButton] = []
+        if sub_id_for_back is not None:
+            nav_row.append(
+                InlineKeyboardButton("⬅ Back to Card", callback_data=cb_view(sub_id_for_back))
+            )
+        nav_row.append(InlineKeyboardButton("🏠 Menu", callback_data=cb_home()))
         kb = InlineKeyboardMarkup(
             [
                 [InlineKeyboardButton("Confirm Undo", callback_data=cb_undo_confirm(pay_id))],
+                nav_row,
             ]
         )
         await query.answer()
@@ -327,7 +352,14 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
             f"Expiry restored to <b>{restored_str}</b>."
         )
         kb = InlineKeyboardMarkup(
-            [[InlineKeyboardButton("View Card", callback_data=cb_view(pay.subscription_id))]]
+            [
+                [
+                    InlineKeyboardButton(
+                        "⬅ Back to Card", callback_data=cb_view(pay.subscription_id)
+                    ),
+                    InlineKeyboardButton("🏠 Menu", callback_data=cb_home()),
+                ]
+            ]
         )
         await query.answer("Reversed & restored!")
         await _safe_edit(query, text, kb)
@@ -361,7 +393,12 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
             f"<b>{html.escape(sub.customer.full_name)}</b> — {html.escape(sub.service_name)}\n"
             f"Next reminder check allowed on: <b>{html.escape(until)}</b>.",
             InlineKeyboardMarkup(
-                [[InlineKeyboardButton("View Card", callback_data=cb_view(sub.id))]]
+                [
+                    [
+                        InlineKeyboardButton("⬅ Back to Card", callback_data=cb_view(sub.id)),
+                        InlineKeyboardButton("🏠 Menu", callback_data=cb_home()),
+                    ]
+                ]
             ),
         )
         return
@@ -380,7 +417,10 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
                             "Confirm Pause", callback_data=cb_pause_confirm(sub_id, ver)
                         )
                     ],
-                    [InlineKeyboardButton("Back", callback_data=cb_view(sub_id))],
+                    [
+                        InlineKeyboardButton("⬅ Back to Card", callback_data=cb_view(sub_id)),
+                        InlineKeyboardButton("🏠 Menu", callback_data=cb_home()),
+                    ],
                 ]
             ),
         )

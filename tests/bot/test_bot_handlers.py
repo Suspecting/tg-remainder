@@ -214,3 +214,29 @@ async def test_chatid_returns_only_caller_and_chat_ids(db_factory, fake_clock: F
     text = upd.message.reply_text.call_args.args[0]
     assert "-1001234567890" in text
     assert "777" in text
+
+
+async def test_home_back_button_renders_main_menu_and_undo_has_back(
+    db_factory, fake_clock: FakeClock
+) -> None:
+    runtime = BotRuntime(
+        session_factory=db_factory,
+        admin_ids=frozenset({999}),
+        notify_ids=frozenset({999}),
+        clock=fake_clock,
+    )
+    ctx = _make_context(runtime)
+
+    upd_home = _make_update(user_id=999, data="home")
+    await handle_callback_action(upd_home, ctx)
+    text = upd_home.callback_query.edit_message_text.call_args.kwargs["text"]
+    assert "Subscription Overview" in text
+    kb = upd_home.callback_query.edit_message_text.call_args.kwargs["reply_markup"]
+    all_cb = [b.callback_data for row in kb.inline_keyboard for b in row]
+    assert "ls:ex3:1" in all_cb and "st:view" in all_cb
+
+    upd_undo = _make_update(user_id=999, data="un:1")
+    await handle_callback_action(upd_undo, ctx)
+    ukb = upd_undo.callback_query.edit_message_text.call_args.kwargs["reply_markup"]
+    undo_cbs = [b.callback_data for row in ukb.inline_keyboard for b in row]
+    assert "uc:1" in undo_cbs and "home" in undo_cbs

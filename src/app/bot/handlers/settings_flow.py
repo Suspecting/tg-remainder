@@ -18,6 +18,7 @@ from telegram.ext import (
 )
 
 from app.bot.auth import verify_admin
+from app.bot.callbacks import cb_home
 from app.bot.handlers.commands import cmd_cancel
 from app.defaults import DEFAULT_TEMPLATE_ENGLISH, DEFAULT_TEMPLATE_HINGLISH
 from app.domain.enums import ActorType
@@ -55,6 +56,7 @@ def _format_settings_view(s: AppSettingsSnapshot) -> tuple[str, InlineKeyboardMa
                 InlineKeyboardButton("🇮🇳 Hinglish Msg", callback_data="st:hi"),
             ],
             [InlineKeyboardButton("🕘 Set Daily Time (HH:MM)", callback_data="st:time")],
+            [InlineKeyboardButton("⬅ Back to Menu", callback_data=cb_home())],
         ]
     )
     return text, kb

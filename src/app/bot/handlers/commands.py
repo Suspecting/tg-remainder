@@ -7,7 +7,7 @@ from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from app.bot.auth import verify_admin
-from app.bot.callbacks import cb_list
+from app.bot.callbacks import cb_home, cb_list
 from app.bot.formatters import (
     format_stats_html,
     format_subscription_list_page,
@@ -36,10 +36,7 @@ HELP_TEXT = (
 )
 
 
-async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    runtime = await verify_admin(update, context, "/start")
-    if runtime is None or update.message is None:
-        return
+async def build_start_menu(runtime) -> tuple[str, InlineKeyboardMarkup]:
     async with runtime.session_factory() as session:
         settings = await load_settings(session)
         today = runtime.clock.today(settings.timezone)
@@ -66,6 +63,18 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             ],
         ]
     )
+    return text, kb
+
+
+def _back_to_menu_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[InlineKeyboardButton("⬅ Back to Menu", callback_data=cb_home())]])
+
+
+async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    runtime = await verify_admin(update, context, "/start")
+    if runtime is None or update.message is None:
+        return
+    text, kb = await build_start_menu(runtime)
     await update.message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
 
 
@@ -73,7 +82,9 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     runtime = await verify_admin(update, context, "/help")
     if runtime is None or update.message is None:
         return
-    await update.message.reply_text(HELP_TEXT, parse_mode=ParseMode.HTML)
+    await update.message.reply_text(
+        HELP_TEXT, parse_mode=ParseMode.HTML, reply_markup=_back_to_menu_kb()
+    )
 
 
 async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -90,7 +101,11 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             expiring_window_days=settings.expiring_window_days,
             currency=settings.default_currency,
         )
-    await update.message.reply_text(format_stats_html(stats, today), parse_mode=ParseMode.HTML)
+    await update.message.reply_text(
+        format_stats_html(stats, today),
+        parse_mode=ParseMode.HTML,
+        reply_markup=_back_to_menu_kb(),
+    )
 
 
 async def cmd_expiring(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

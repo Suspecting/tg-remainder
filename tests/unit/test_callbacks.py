@@ -10,6 +10,7 @@ from app.bot.callbacks import (
     cb_custom_extend,
     cb_extend,
     cb_extend_base_prompt,
+    cb_home,
     cb_list,
     cb_noop,
     cb_pause_confirm,
@@ -41,6 +42,7 @@ def test_callback_round_trips_and_max_length() -> None:
         cb_resume(big, big),
         cb_list("ex3", 99999),
         cb_noop(),
+        cb_home(),
     ]
     for payload in cases:
         assert payload.isascii()

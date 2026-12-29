@@ -13,7 +13,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
-from app.bot.callbacks import cb_custom_extend, cb_extend, cb_extend_base_prompt, cb_snooze, cb_view
+from app.bot.callbacks import (
+    cb_custom_extend,
+    cb_extend,
+    cb_extend_base_prompt,
+    cb_home,
+    cb_snooze,
+    cb_view,
+)
 from app.clock import Clock
 from app.db.models import Customer, NotificationLog, Plan, Subscription
 from app.domain.dates import compute_days_left
@@ -167,6 +174,7 @@ def build_subscription_card_payload(
         link_row.append(ButtonSpec(text="📱 WhatsApp", url=wa_url))
     link_row.append(ButtonSpec(text="View / Manage", callback_data=cb_view(sub.id)))
     rows.append(link_row)
+    rows.append([ButtonSpec(text="⬅ Back to Menu", callback_data=cb_home())])
 
     return card_html, copy_msg, rows
 

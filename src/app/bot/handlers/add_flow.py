@@ -16,7 +16,7 @@ from telegram.ext import (
 )
 
 from app.bot.auth import verify_admin
-from app.bot.callbacks import cb_view
+from app.bot.callbacks import cb_home, cb_view
 from app.bot.handlers.commands import cmd_cancel
 from app.domain.dates import format_date_display, parse_iso_date
 from app.domain.enums import ActorType, PaymentSource
@@ -213,7 +213,12 @@ async def add_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     choice = (query.data or "").split(":")[1]
     flow = context.user_data.pop("add_flow", None)
     if choice != "yes" or not flow:
-        await query.edit_message_text("Cancelled.")
+        await query.edit_message_text(
+            "Cancelled.",
+            reply_markup=InlineKeyboardMarkup(
+                [[InlineKeyboardButton("⬅ Back to Menu", callback_data=cb_home())]]
+            ),
+        )
         return ConversationHandler.END
 
     actor_id = f"tg:{update.effective_user.id}"
@@ -256,7 +261,12 @@ async def add_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         f"Expiry: <b>{html.escape(format_date_display(sub.expiry_date))}</b>",
         parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("Open Card", callback_data=cb_view(sub.id))]]
+            [
+                [
+                    InlineKeyboardButton("Open Card", callback_data=cb_view(sub.id)),
+                    InlineKeyboardButton("🏠 Menu", callback_data=cb_home()),
+                ]
+            ]
         ),
     )
     return ConversationHandler.END

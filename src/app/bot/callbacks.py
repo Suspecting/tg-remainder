@@ -83,12 +83,18 @@ def cb_noop() -> str:
     return "noop"
 
 
+def cb_home() -> str:
+    return "home"
+
+
 def parse_callback(raw: str | None) -> ParsedCallback:
     """Parse and validate incoming Telegram callback_data."""
     if not raw or not raw.isascii() or len(raw.encode("utf-8")) > MAX_CALLBACK_BYTES:
         return ParsedCallback(action="invalid")
     if raw == "noop":
         return ParsedCallback(action="noop")
+    if raw == "home":
+        return ParsedCallback(action="home")
     parts = raw.split(":")
     action = parts[0]
     args = tuple(parts[1:])

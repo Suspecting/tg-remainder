@@ -9,7 +9,7 @@ from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 from telegram.error import RetryAfter, TelegramError
 
-from app.bot.callbacks import cb_list, cb_noop, cb_view
+from app.bot.callbacks import cb_home, cb_list, cb_noop, cb_view
 from app.db.models import Subscription
 from app.domain.dates import compute_days_left, format_date_display, format_days_label
 from app.domain.money import format_minor_amount
@@ -65,7 +65,9 @@ def format_subscription_list_page(
     if total == 0:
         return (
             f"<b>{html.escape(title)}</b>\n\nNo matching subscriptions found.",
-            InlineKeyboardMarkup([]),
+            InlineKeyboardMarkup(
+                [[InlineKeyboardButton("⬅ Back to Menu", callback_data=cb_home())]]
+            ),
         )
 
     total_pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
@@ -114,6 +116,7 @@ def format_subscription_list_page(
             )
         rows.append(nav)
 
+    rows.append([InlineKeyboardButton("⬅ Back to Menu", callback_data=cb_home())])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
