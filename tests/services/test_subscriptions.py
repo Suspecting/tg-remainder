@@ -16,7 +16,7 @@ from app.domain.enums import (
 )
 from app.domain.errors import ConflictError, ReversalNotAllowedError, ValidationDomainError
 from app.services.customer_service import create_customer
-from app.services.payment_service import monthly_revenue_minor, reverse_payment
+from app.services.payment_service import reverse_payment
 from app.services.plan_service import get_plan_by_code, update_plan
 from app.services.subscription_service import (
     change_subscription_status,
@@ -249,19 +249,17 @@ async def test_payment_reversal_and_revenue_exclusion(
             plan_id=plan.id,
         )
         await session.commit()
-        assert await monthly_revenue_minor(session, year=2026, month=12) == 100000
 
         # Cannot reverse superseded payment r1.
         with pytest.raises(ReversalNotAllowedError):
             await reverse_payment(session, payment_id=r1.payment.id, clock=fake_clock)
 
-        # Reversing latest payment r2 restores expiry to Feb 1 and reduces revenue.
+        # Reversing latest payment r2 restores expiry to Feb 1.
         rev = await reverse_payment(
             session, payment_id=r2.payment.id, clock=fake_clock, reason="Wrong tap"
         )
         await session.commit()
         assert rev.status == PaymentStatus.REVERSED
-        assert await monthly_revenue_minor(session, year=2026, month=12) == 50000
 
         # Cancelled subscriptions cannot be extended until reactivated.
         await change_subscription_status(

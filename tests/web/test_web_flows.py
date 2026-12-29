@@ -106,10 +106,12 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
         assert r_ok.status_code == 303
         assert r_ok.headers["location"] == "/"
 
-        # 7. Dashboard loads cleanly with collapsible plan sections
+        # 7. Dashboard loads cleanly with collapsible plan sections & NO revenue system
         r_dash = client.get("/")
         assert r_dash.status_code == 200
         assert "Overview" in r_dash.text
+        assert "Revenue" not in r_dash.text
+        assert "Recent Payments" not in r_dash.text
         for plan_label in ("1 MONTH BOTS", "3 MONTHS BOTS", "6 MONTHS BOTS", "1 YEAR BOTS"):
             assert plan_label in r_dash.text
 
@@ -206,22 +208,20 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
         assert len(sender.messages) == 1
         assert "<pre>" in sender.messages[0].html_text
 
-        # 13. All main pages render 200 OK
+        # 13. All main pages render 200 OK (and /payments returns 404)
+        assert client.get("/payments").status_code == 404
         for path in [
             "/customers",
             "/subscriptions",
             "/plans",
-            "/payments",
             "/notifications",
             "/settings",
             "/imports",
             "/audit",
             "/export/customers",
             "/export/subscriptions",
-            "/export/payments",
             "/export/customers.docx",
             "/export/subscriptions.docx",
-            "/export/payments.docx",
             "/export/report.docx",
             "/imports/template",
         ]:

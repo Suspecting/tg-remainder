@@ -20,10 +20,9 @@ from app.domain.dates import (
 )
 from app.domain.enums import ActorType, DerivedState, PaymentSource
 from app.domain.errors import ValidationDomainError
-from app.domain.money import format_minor_amount, minor_to_input_str, parse_amount_to_minor
+from app.domain.money import format_minor_amount, parse_amount_to_minor
 from app.domain.phone import clean_telegram_username, format_phone_display, normalize_phone_digits
 from app.services.customer_service import create_customer, list_customers
-from app.services.payment_service import list_payments
 from app.services.subscription_service import create_subscription, list_subscriptions
 
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
@@ -273,48 +272,6 @@ async def export_subscriptions_csv(
             "STATUS",
             "DAYS",
             "NOTES",
-        ],
-        rows,
-    )
-
-
-async def export_payments_csv(session: AsyncSession, *, tz_name: str = "Asia/Kolkata") -> str:
-    payments = await list_payments(session, tz_name=tz_name, limit=10000)
-    rows = [
-        [
-            p.id,
-            p.paid_at.isoformat(),
-            p.customer.full_name,
-            p.subscription.service_name,
-            p.plan.code if p.plan else "",
-            minor_to_input_str(p.amount_minor),
-            p.currency,
-            p.payment_method,
-            p.source,
-            p.status,
-            p.previous_expiry_date.isoformat(),
-            p.new_expiry_date.isoformat(),
-            p.recorded_by_admin,
-            p.reference_note or "",
-        ]
-        for p in payments
-    ]
-    return _write_csv(
-        [
-            "id",
-            "paid_at_utc",
-            "customer_name",
-            "service_name",
-            "plan_code",
-            "amount",
-            "currency",
-            "payment_method",
-            "source",
-            "status",
-            "previous_expiry_date",
-            "new_expiry_date",
-            "recorded_by",
-            "reference_note",
         ],
         rows,
     )

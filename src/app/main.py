@@ -31,7 +31,6 @@ from app.web.routes.customers import router as customers_router
 from app.web.routes.dashboard import router as dashboard_router
 from app.web.routes.imports import router as imports_router
 from app.web.routes.notifications import router as notifications_router
-from app.web.routes.payments import router as payments_router
 from app.web.routes.plans import router as plans_router
 from app.web.routes.settings import router as settings_router
 from app.web.routes.subscriptions import router as subscriptions_router
@@ -157,7 +156,6 @@ def create_app(
     app.include_router(customers_router)
     app.include_router(subscriptions_router)
     app.include_router(plans_router)
-    app.include_router(payments_router)
     app.include_router(notifications_router)
     app.include_router(settings_router)
     app.include_router(imports_router)

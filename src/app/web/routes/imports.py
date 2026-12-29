@@ -17,14 +17,12 @@ from app.services.audit_service import record_audit
 from app.services.docx_export_service import (
     export_customers_docx,
     export_full_report_docx,
-    export_payments_docx,
     export_subscriptions_docx,
 )
 from app.services.export_service import (
     ParsedImportRow,
     commit_import_rows,
     export_customers_csv,
-    export_payments_csv,
     export_subscriptions_csv,
     generate_import_template_csv,
     parse_import_csv,
@@ -211,9 +209,6 @@ async def export_data(
             db, today=today, expiring_window_days=app_settings.expiring_window_days
         )
         filename = f"subscriptions_{today.isoformat()}.csv"
-    elif entity == "payments":
-        content = await export_payments_csv(db, tz_name=app_settings.timezone)
-        filename = f"payments_{today.isoformat()}.csv"
     elif entity == "customers.docx":
         content = await export_customers_docx(db, tz_name=app_settings.timezone)
         filename = f"customers_{today.isoformat()}.docx"
@@ -227,21 +222,12 @@ async def export_data(
         )
         filename = f"subscriptions_{today.isoformat()}.docx"
         media_type = _DOCX_MEDIA_TYPE
-    elif entity == "payments.docx":
-        content = await export_payments_docx(
-            db,
-            tz_name=app_settings.timezone,
-            default_currency=app_settings.default_currency,
-        )
-        filename = f"payments_{today.isoformat()}.docx"
-        media_type = _DOCX_MEDIA_TYPE
     elif entity == "report.docx":
         content = await export_full_report_docx(
             db,
             today=today,
             tz_name=app_settings.timezone,
             expiring_window_days=app_settings.expiring_window_days,
-            default_currency=app_settings.default_currency,
         )
         filename = f"tg_remainder_report_{today.isoformat()}.docx"
         media_type = _DOCX_MEDIA_TYPE

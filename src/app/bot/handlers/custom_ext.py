@@ -22,7 +22,7 @@ from app.bot.handlers.commands import cmd_cancel
 from app.domain.dates import format_date_display
 from app.domain.enums import ActorType, ExtendBaseMode, PaymentSource
 from app.domain.errors import ConflictError, NotFoundError, ValidationDomainError
-from app.domain.money import format_minor_amount, parse_amount_to_minor
+from app.domain.money import parse_amount_to_minor
 from app.services.settings_service import load_settings
 from app.services.subscription_service import (
     extend_subscription,
@@ -88,10 +88,31 @@ async def ce_duration(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     flow = context.user_data["custom_ext"]
     flow["months"] = months
     flow["days"] = days
-    await update.message.reply_text(
-        "Enter payment <b>amount</b> (e.g. <code>650</code>):", parse_mode=ParseMode.HTML
-    )
-    return CE_AMOUNT
+    flow["amount_minor"] = None
+    async with runtime.session_factory() as session:
+        settings = await load_settings(session)
+        today = runtime.clock.today(settings.timezone)
+        try:
+            sub = await get_subscription_detail(session, flow["sub_id"])
+        except NotFoundError:
+            await update.message.reply_text("Subscription not found. Cancelled.")
+            return ConversationHandler.END
+
+    flow["currency"] = sub.currency
+    if sub.expiry_date < today:
+        kb = InlineKeyboardMarkup(
+            [
+                [InlineKeyboardButton("From Today", callback_data="cebase:today")],
+                [InlineKeyboardButton("From Old Expiry", callback_data="cebase:old_expiry")],
+            ]
+        )
+        await update.message.reply_text(
+            "Subscription is expired. Choose renewal start date:", reply_markup=kb
+        )
+        return CE_BASE
+
+    flow["base_mode"] = None
+    return await _send_confirm(runtime, update, flow)
 
 
 async def ce_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -160,13 +181,11 @@ async def _send_confirm(runtime, update: Update, flow: dict, edit_query=None) ->
             base_mode=flow.get("base_mode"),
             preserve_billing_day=settings.preserve_billing_day,
         )
-    amt = format_minor_amount(preview.applied_amount_minor, preview.currency)
     text = (
         f"<b>Confirm Custom Extension</b>\n\n"
         f"Duration: <b>{html.escape(preview.plan_name)}</b>\n"
-        f"Expiry: {html.escape(format_date_display(preview.current_expiry_date))} → "
-        f"<b>{html.escape(format_date_display(preview.new_expiry_date))}</b>\n"
-        f"Amount: <b>{html.escape(amt)}</b>"
+        f"Renew Date: {html.escape(format_date_display(preview.current_expiry_date))} → "
+        f"<b>{html.escape(format_date_display(preview.new_expiry_date))}</b>"
     )
     kb = InlineKeyboardMarkup(
         [
@@ -234,8 +253,7 @@ async def ce_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     pay = result.payment
     await query.edit_message_text(
         f"✅ <b>Custom Extension Applied!</b>\n"
-        f"New Expiry: <b>{html.escape(format_date_display(pay.new_expiry_date))}</b>\n"
-        f"Amount: <b>{html.escape(format_minor_amount(pay.amount_minor, pay.currency))}</b>",
+        f"New Renew Date: <b>{html.escape(format_date_display(pay.new_expiry_date))}</b>",
         parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup(
             [

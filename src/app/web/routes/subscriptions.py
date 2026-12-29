@@ -33,6 +33,7 @@ from app.services.customer_service import (
     list_customers,
 )
 from app.services.notification_service import send_manual_reminder
+from app.services.payment_service import reverse_payment
 from app.services.plan_service import list_plans
 from app.services.settings_service import load_settings
 from app.services.subscription_service import (
@@ -573,6 +574,36 @@ async def subscription_extend_submit(
     return redirect_with_flash(
         f"/subscriptions/{subscription_id}",
         f"Extended successfully! New expiry: {new_exp}.",
+    )
+
+
+@router.post("/{subscription_id}/undo-extension/{payment_id}")
+async def subscription_undo_extension(
+    subscription_id: int,
+    payment_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: AdminUser = Depends(require_admin),
+    clock: Clock = Depends(get_clock_dep),
+    _csrf: None = Depends(verify_csrf),
+):
+    from app.domain.errors import ReversalNotAllowedError
+
+    try:
+        await reverse_payment(
+            db,
+            payment_id=payment_id,
+            clock=clock,
+            reason="Undone via web panel",
+            actor_type=ActorType.WEB_ADMIN,
+            actor_id=admin.username,
+        )
+        await db.commit()
+    except (NotFoundError, ReversalNotAllowedError) as exc:
+        await db.rollback()
+        return redirect_with_flash(f"/subscriptions/{subscription_id}", str(exc), "error")
+    return redirect_with_flash(
+        f"/subscriptions/{subscription_id}",
+        "Last extension undone and previous expiry restored.",
     )
 
 

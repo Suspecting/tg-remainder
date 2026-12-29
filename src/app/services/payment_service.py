@@ -1,12 +1,8 @@
-"""Payment ledger queries, revenue aggregations, and safe audited reversals."""
+"""Renewal reversal service (safe Undo for accidental extensions — no revenue tracking)."""
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
-from zoneinfo import ZoneInfo
-
-from dateutil.relativedelta import relativedelta
-from sqlalchemy import desc, func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -17,107 +13,16 @@ from app.domain.errors import NotFoundError, ReversalNotAllowedError
 from app.services.audit_service import record_audit
 
 
-def _month_bounds_utc(year: int, month: int, tz_name: str) -> tuple[datetime, datetime]:
-    tz = ZoneInfo(tz_name)
-    start_local = datetime(year, month, 1, 0, 0, 0, tzinfo=tz)
-    end_local = start_local + relativedelta(months=1)
-    return start_local.astimezone(UTC), end_local.astimezone(UTC)
-
-
-async def list_payments(
-    session: AsyncSession,
-    *,
-    source_filter: str | None = None,
-    status_filter: str | None = None,
-    date_from: date | None = None,
-    date_to: date | None = None,
-    tz_name: str = "Asia/Kolkata",
-    limit: int = 200,
-    offset: int = 0,
-) -> list[Payment]:
-    stmt = (
-        select(Payment)
-        .options(
-            selectinload(Payment.customer),
-            selectinload(Payment.subscription),
-            selectinload(Payment.plan),
-        )
-        .order_by(desc(Payment.paid_at), desc(Payment.id))
-    )
-    if source_filter and source_filter != "all":
-        stmt = stmt.where(Payment.source == source_filter)
-    if status_filter and status_filter != "all":
-        stmt = stmt.where(Payment.status == status_filter)
-    tz = ZoneInfo(tz_name)
-    if date_from is not None:
-        start_utc = datetime(date_from.year, date_from.month, date_from.day, tzinfo=tz).astimezone(
-            UTC
-        )
-        stmt = stmt.where(Payment.paid_at >= start_utc)
-    if date_to is not None:
-        end_local = datetime(date_to.year, date_to.month, date_to.day, tzinfo=tz) + relativedelta(
-            days=1
-        )
-        stmt = stmt.where(Payment.paid_at < end_local.astimezone(UTC))
-    stmt = stmt.limit(limit).offset(offset)
-    rows = await session.scalars(stmt)
-    return list(rows.all())
-
-
-async def monthly_revenue_minor(
-    session: AsyncSession,
-    *,
-    year: int,
-    month: int,
-    tz_name: str = "Asia/Kolkata",
-) -> int:
-    """Sum completed (non-reversed) payments within the calendar month in tz_name."""
-    start_utc, end_utc = _month_bounds_utc(year, month, tz_name)
-    total = await session.scalar(
-        select(func.coalesce(func.sum(Payment.amount_minor), 0)).where(
-            Payment.status == PaymentStatus.COMPLETED,
-            Payment.paid_at >= start_utc,
-            Payment.paid_at < end_utc,
-        )
-    )
-    return int(total or 0)
-
-
-async def revenue_last_n_months(
-    session: AsyncSession,
-    *,
-    today: date,
-    months: int = 6,
-    tz_name: str = "Asia/Kolkata",
-) -> list[dict[str, object]]:
-    anchor = date(today.year, today.month, 1)
-    series: list[dict[str, object]] = []
-    for offset in range(months - 1, -1, -1):
-        month_date = anchor - relativedelta(months=offset)
-        amount_minor = await monthly_revenue_minor(
-            session, year=month_date.year, month=month_date.month, tz_name=tz_name
-        )
-        series.append(
-            {
-                "label": month_date.strftime("%b %y"),
-                "year": month_date.year,
-                "month": month_date.month,
-                "amount_minor": amount_minor,
-            }
-        )
-    return series
-
-
 async def reverse_payment(
     session: AsyncSession,
     *,
     payment_id: int,
     clock: Clock,
-    reason: str = "Reversed by admin",
+    reason: str = "Undone by admin",
     actor_type: ActorType = ActorType.WEB_ADMIN,
     actor_id: str = "admin",
 ) -> Payment:
-    """Safely reverse a completed extension and restore previous_expiry_date."""
+    """Safely undo the latest extension and restore previous_expiry_date."""
     stmt = (
         select(Payment)
         .where(Payment.id == payment_id)
@@ -125,19 +30,19 @@ async def reverse_payment(
     )
     payment = await session.scalar(stmt)
     if payment is None:
-        raise NotFoundError(f"Payment #{payment_id} not found.")
+        raise NotFoundError(f"Renewal record #{payment_id} not found.")
     if payment.status == PaymentStatus.REVERSED:
-        raise ReversalNotAllowedError("This payment has already been reversed.")
+        raise ReversalNotAllowedError("This extension has already been undone.")
     if payment.extend_base_mode == ExtendBaseMode.MANUAL_START:
         raise ReversalNotAllowedError(
-            "Initial subscription payments cannot be undone via expiry rollback; "
+            "Initial subscription records cannot be undone via expiry rollback; "
             "edit the subscription directly if needed."
         )
 
     sub = payment.subscription
     if sub.expiry_date != payment.new_expiry_date:
         raise ReversalNotAllowedError(
-            "Cannot reverse: subscription expiry has changed since this payment was recorded."
+            "Cannot undo: subscription expiry has changed since this extension was applied."
         )
 
     expected_version = sub.version
@@ -164,14 +69,13 @@ async def reverse_payment(
         session,
         actor_type=actor_type,
         actor_id=actor_id,
-        action="payment.reverse",
-        entity_type="payment",
-        entity_id=payment.id,
+        action="subscription.undo_extend",
+        entity_type="subscription",
+        entity_id=sub.id,
         metadata={
-            "subscription_id": sub.id,
+            "record_id": payment.id,
             "restored_expiry": payment.previous_expiry_date.isoformat(),
             "undone_expiry": payment.new_expiry_date.isoformat(),
-            "amount_minor": payment.amount_minor,
             "reason": payment.reversal_reason,
         },
     )

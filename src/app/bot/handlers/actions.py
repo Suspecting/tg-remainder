@@ -271,7 +271,6 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
 
         sub = result.subscription
         pay = result.payment
-        amt = format_minor_amount(pay.amount_minor, pay.currency)
         heading = (
             "Already Extended (no duplicate)"
             if result.already_applied
@@ -280,10 +279,9 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
         text = (
             f"✅ <b>{heading}</b>\n\n"
             f"👤 <b>Customer:</b> {html.escape(sub.customer.full_name)}\n"
-            f"🤖 <b>Service:</b> {html.escape(sub.service_name)}\n"
-            f"📅 <b>Expiry:</b> {html.escape(format_date_display(pay.previous_expiry_date))} "
+            f"🤖 <b>Bot:</b> {html.escape(sub.bot_tag or sub.service_name)}\n"
+            f"📅 <b>Renew Date:</b> {html.escape(format_date_display(pay.previous_expiry_date))} "
             f"→ <b>{html.escape(format_date_display(pay.new_expiry_date))}</b>\n"
-            f"💰 <b>Payment Recorded:</b> {html.escape(amt)} (#{pay.id})\n"
             f"🗄 Synced to Database &amp; Web Dashboard."
         )
         kb = InlineKeyboardMarkup(
@@ -308,9 +306,8 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
             if pay_row is not None:
                 sub_id_for_back = pay_row.subscription_id
         text = (
-            f"↩️ <b>Undo Payment #{pay_id}?</b>\n\n"
-            f"This will mark payment #{pay_id} as <b>reversed</b> and restore the "
-            f"previous expiry date."
+            "↩️ <b>Undo Last Extension?</b>\n\n"
+            "This will restore the previous renew date."
         )
         nav_row: list[InlineKeyboardButton] = []
         if sub_id_for_back is not None:
@@ -348,8 +345,8 @@ async def handle_callback_action(update: Update, context: ContextTypes.DEFAULT_T
 
         restored_str = html.escape(format_date_display(pay.previous_expiry_date))
         text = (
-            f"↩️ <b>Payment #{pay.id} Reversed</b>\n\n"
-            f"Expiry restored to <b>{restored_str}</b>."
+            f"↩️ <b>Extension Undone</b>\n\n"
+            f"Renew date restored to <b>{restored_str}</b>."
         )
         kb = InlineKeyboardMarkup(
             [

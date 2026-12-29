@@ -291,7 +291,7 @@ a:hover { color: var(--link); text-decoration: underline; }
 /* Segmented KPI strip */
 .stat-strip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -537,18 +537,6 @@ textarea { resize: vertical; min-height: 82px; }
 .kv-list { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 7px 12px; font-size: 13px; }
 .kv-list > div { overflow-wrap: anywhere; min-width: 0; }
 .kv-key { color: var(--text-soft); font-weight: 500; }
-
-/* Grounded neutral bar chart */
-.rev-chart-box { padding: 16px 18px 14px; }
-.rev-chart { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; align-items: end; }
-.rev-col { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
-.rev-svg { width: 100%; max-width: 48px; height: 92px; display: block; }
-.rev-grid { stroke: #e4e4e7; stroke-width: 1; }
-.rev-axis { stroke: #d4d4d8; stroke-width: 1.5; }
-.rev-bar { fill: #27272a; }
-.rev-zero { fill: #e4e4e7; }
-.rev-label { font-size: 11px; color: var(--text-soft); font-weight: 500; white-space: nowrap; }
-.rev-amt { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Login */
 .login-shell { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: var(--bg); }

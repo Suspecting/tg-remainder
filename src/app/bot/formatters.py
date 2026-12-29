@@ -46,9 +46,6 @@ def format_stats_html(stats: DashboardStats, today: date) -> str:
             f"🔴 <b>Expired:</b> {stats.expired_count}",
             f"⏸ <b>Paused:</b> {stats.paused_count}",
             f"⛔ <b>Cancelled:</b> {stats.cancelled_count}",
-            "",
-            f"💰 <b>This Month Revenue:</b> "
-            f"{html.escape(format_minor_amount(stats.monthly_revenue_minor, stats.currency))}",
         ]
     )
 

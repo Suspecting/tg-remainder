@@ -15,13 +15,11 @@ from docx.oxml.ns import nsdecls, qn
 from docx.shared import Inches, Pt, RGBColor
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.dates import derive_display_state, format_date_display
-from app.domain.enums import DerivedState, PaymentStatus
-from app.domain.money import format_minor_amount
+from app.domain.dates import derive_display_state
+from app.domain.enums import DerivedState
 from app.domain.phone import format_phone_display
 from app.services.customer_service import list_customers
 from app.services.export_service import resolve_plan_group_label, subscription_export_sheet_row
-from app.services.payment_service import list_payments
 from app.services.subscription_service import list_subscriptions
 
 _XML_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
@@ -312,62 +310,6 @@ async def _append_customers_section(
     )
 
 
-async def _append_payments_section(
-    doc: Document,
-    session: AsyncSession,
-    *,
-    tz_name: str,
-    default_currency: str,
-    with_heading: bool = False,
-) -> None:
-    payments = await list_payments(session, tz_name=tz_name, limit=10000)
-    completed_total = sum(p.amount_minor for p in payments if p.status == PaymentStatus.COMPLETED)
-    tz = ZoneInfo(tz_name)
-    rows = [
-        [
-            str(p.id),
-            p.paid_at.astimezone(tz).strftime("%d %b %Y %H:%M"),
-            p.customer.full_name,
-            p.subscription.service_name,
-            p.plan.name if p.plan else "Custom",
-            format_minor_amount(p.amount_minor, p.currency),
-            p.source,
-            f"{format_date_display(p.previous_expiry_date)} -> "
-            f"{format_date_display(p.new_expiry_date)}",
-            "Reversed" if p.status == PaymentStatus.REVERSED else "Completed",
-        ]
-        for p in payments
-    ]
-    summary = (
-        f"Records: {len(payments)}  |  Completed Total: "
-        f"{format_minor_amount(completed_total, default_currency)}"
-    )
-    if with_heading:
-        _add_section_title(doc, "Payments Ledger", summary)
-    else:
-        p = doc.add_paragraph(summary)
-        p.paragraph_format.space_after = Pt(6)
-        p.runs[0].font.size = Pt(9.5)
-        p.runs[0].font.color.rgb = RGBColor(0x52, 0x52, 0x5B)
-
-    _add_styled_table(
-        doc,
-        [
-            "ID",
-            f"Paid ({tz_name})",
-            "Customer",
-            "Service / Bot",
-            "Plan",
-            "Amount",
-            "Source",
-            "Period Extended",
-            "Status",
-        ],
-        rows,
-        col_widths_inches=[0.45, 1.35, 1.35, 1.25, 0.85, 0.85, 1.0, 2.15, 0.95],
-    )
-
-
 async def export_subscriptions_docx(
     session: AsyncSession,
     *,
@@ -398,29 +340,12 @@ async def export_customers_docx(
     return _to_bytes(doc)
 
 
-async def export_payments_docx(
-    session: AsyncSession,
-    *,
-    tz_name: str = "Asia/Kolkata",
-    default_currency: str = "INR",
-) -> bytes:
-    doc = _new_landscape_doc(
-        "TG Reminder — Payments Ledger",
-        _generated_stamp(tz_name),
-    )
-    await _append_payments_section(
-        doc, session, tz_name=tz_name, default_currency=default_currency, with_heading=False
-    )
-    return _to_bytes(doc)
-
-
 async def export_full_report_docx(
     session: AsyncSession,
     *,
     today: date,
     tz_name: str = "Asia/Kolkata",
     expiring_window_days: int = 3,
-    default_currency: str = "INR",
 ) -> bytes:
     doc = _new_landscape_doc(
         "TG Reminder — Complete Subscription Report",
@@ -430,7 +355,4 @@ async def export_full_report_docx(
         doc, session, today=today, expiring_window_days=expiring_window_days, with_heading=True
     )
     await _append_customers_section(doc, session, with_heading=True)
-    await _append_payments_section(
-        doc, session, tz_name=tz_name, default_currency=default_currency, with_heading=True
-    )
     return _to_bytes(doc)

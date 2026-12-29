@@ -90,7 +90,7 @@ async def start_bot(app: Application, settings: Settings) -> None:
             BotCommand("add", "Add customer & subscription"),
             BotCommand("settings", "Payment info, language & reminder time"),
             BotCommand("chatid", "Show this chat ID and your user ID"),
-            BotCommand("stats", "Counts & monthly revenue"),
+            BotCommand("stats", "Active, expiring & expired counts"),
             BotCommand("help", "Show all commands"),
         ]
     )

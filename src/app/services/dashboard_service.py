@@ -9,10 +9,9 @@ from sqlalchemy import asc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.db.models import Customer, Payment, Plan, Subscription
+from app.db.models import Customer, Plan, Subscription
 from app.domain.enums import SubscriptionStatus
 from app.services.export_service import resolve_plan_group_label
-from app.services.payment_service import list_payments, monthly_revenue_minor, revenue_last_n_months
 from app.services.plan_service import list_plans
 
 
@@ -25,7 +24,6 @@ class DashboardStats:
     expired_count: int
     paused_count: int
     cancelled_count: int
-    monthly_revenue_minor: int
     currency: str
 
 
@@ -98,9 +96,6 @@ async def get_dashboard_stats(
         )
         or 0
     )
-    month_rev = await monthly_revenue_minor(
-        session, year=today.year, month=today.month, tz_name=tz_name
-    )
 
     return DashboardStats(
         total_customers=total_customers,
@@ -110,7 +105,6 @@ async def get_dashboard_stats(
         expired_count=expired_count,
         paused_count=paused_count,
         cancelled_count=cancelled_count,
-        monthly_revenue_minor=month_rev,
         currency=currency,
     )
 
@@ -145,10 +139,6 @@ async def get_dashboard_context(
             )
         ).all()
     )
-    recent_payments: list[Payment] = await list_payments(session, limit=10)
-    revenue_series = await revenue_last_n_months(session, today=today, months=6, tz_name=tz_name)
-    max_rev = max((int(item["amount_minor"]) for item in revenue_series), default=0)
-
     # Group all subscriptions by plan in sort_order for collapsible dashboard sections.
     all_plans: list[Plan] = await list_plans(session, active_only=True)
     all_subs = list(
@@ -205,8 +195,5 @@ async def get_dashboard_context(
     return {
         "stats": stats,
         "urgent_subs": urgent_subs,
-        "recent_payments": recent_payments,
-        "revenue_series": revenue_series,
-        "max_revenue_minor": max_rev or 1,
         "plan_groups": plan_groups,
     }

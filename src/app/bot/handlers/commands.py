@@ -23,7 +23,7 @@ from app.services.subscription_service import get_subscription_detail, list_subs
 
 HELP_TEXT = (
     "<b>TG Reminder — Admin Commands</b>\n\n"
-    "/stats — Active, expiring, expired &amp; monthly revenue\n"
+    "/stats — Active, expiring &amp; expired counts\n"
     "/expiring — Subscriptions expiring in next 3 days (or <code>/expiring 7</code>)\n"
     "/today — Subscriptions expiring today\n"
     "/expired — Already-expired active subscriptions\n"

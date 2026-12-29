@@ -12,7 +12,6 @@ from app.services.customer_service import create_customer
 from app.services.docx_export_service import (
     export_customers_docx,
     export_full_report_docx,
-    export_payments_docx,
     export_subscriptions_docx,
 )
 from app.services.export_service import export_subscriptions_csv
@@ -61,7 +60,6 @@ async def test_docx_and_csv_exports_match_sheet_columns(
         subs_bytes = await export_subscriptions_docx(session, today=today)
         subs_csv = await export_subscriptions_csv(session, today=today)
         cust_bytes = await export_customers_docx(session)
-        pay_bytes = await export_payments_docx(session)
         full_bytes = await export_full_report_docx(session, today=today)
 
     expected_headers = [
@@ -99,9 +97,5 @@ async def test_docx_and_csv_exports_match_sheet_columns(
     assert len(cust_doc.tables) == 1
     assert "Controlchar safe" in cust_doc.tables[0].rows[1].cells[7].text
 
-    pay_doc = Document(io.BytesIO(pay_bytes))
-    assert len(pay_doc.tables) == 1
-    assert "30 Dec 2026 -> 30 Jan 2027" in pay_doc.tables[0].rows[1].cells[7].text
-
     full_doc = Document(io.BytesIO(full_bytes))
-    assert len(full_doc.tables) == 3
+    assert len(full_doc.tables) == 2

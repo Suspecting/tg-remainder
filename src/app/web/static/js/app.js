@@ -127,7 +127,7 @@
           }
           extPreview.textContent =
             "Preview: " + data.current_expiry + " -> " + data.new_expiry +
-            "  |  " + data.plan_name + "  |  Amount: " + data.amount_formatted +
+            "  |  " + data.plan_name +
             "  (from " + data.base_date + ")";
         })
         .catch(function () {});
