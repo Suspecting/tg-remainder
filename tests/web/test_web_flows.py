@@ -192,7 +192,6 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
             "/plans",
             "/payments",
             "/notifications",
-            "/telegram",
             "/settings",
             "/imports",
             "/audit",

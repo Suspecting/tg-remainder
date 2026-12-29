@@ -33,7 +33,6 @@ class AppSettingsSnapshot:
     preserve_billing_day: bool
     backup_retention_days: int
     expiring_window_days: int
-    notify_root_admins: bool
 
 
 def _parse_bool(raw: str, default: bool = False) -> bool:
@@ -72,7 +71,6 @@ def _build_snapshot(raw_map: dict[str, str]) -> AppSettingsSnapshot:
         preserve_billing_day=_parse_bool(val("preserve_billing_day"), False),
         backup_retention_days=max(1, _parse_int(val("backup_retention_days"), 30)),
         expiring_window_days=max(1, _parse_int(val("expiring_window_days"), 3)),
-        notify_root_admins=_parse_bool(val("notify_root_admins"), True),
     )
 
 

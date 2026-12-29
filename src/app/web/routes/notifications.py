@@ -14,7 +14,6 @@ from app.services.notification_service import (
     retry_failed_notifications,
     run_reminder_sweep,
 )
-from app.services.telegram_access_service import get_effective_notify_ids
 from app.web.deps import (
     get_clock_dep,
     get_db,
@@ -49,22 +48,20 @@ async def notifications_page(
 @router.post("/test")
 async def notifications_send_test(
     request: Request,
-    db: AsyncSession = Depends(get_db),
     _admin: AdminUser = Depends(require_admin),
     settings: Settings = Depends(get_settings_dep),
     _csrf: None = Depends(verify_csrf),
 ):
     sender = getattr(request.app.state, "telegram_sender", None)
-    recipients = await get_effective_notify_ids(db, settings.notify_id_set)
-    if sender is None or not recipients:
+    if sender is None or not settings.notify_id_set:
         return redirect_with_flash(
             "/notifications",
-            "Telegram bot has no active recipients. Add one under Telegram Access.",
+            "Telegram bot is not connected. Configure TELEGRAM_BOT_TOKEN and ADMIN_TELEGRAM_IDS.",
             "error",
         )
     sent = 0
     errors: list[str] = []
-    for chat_id in sorted(recipients):
+    for chat_id in sorted(settings.notify_id_set):
         try:
             await sender.send_notice(
                 chat_id=chat_id,
@@ -88,24 +85,22 @@ async def notifications_send_test(
 @router.post("/run-sweep")
 async def notifications_run_sweep(
     request: Request,
-    db: AsyncSession = Depends(get_db),
     _admin: AdminUser = Depends(require_admin),
     settings: Settings = Depends(get_settings_dep),
     clock: Clock = Depends(get_clock_dep),
     _csrf: None = Depends(verify_csrf),
 ):
     sender = getattr(request.app.state, "telegram_sender", None)
-    recipients = await get_effective_notify_ids(db, settings.notify_id_set)
-    if sender is None or not recipients:
+    if sender is None or not settings.notify_id_set:
         return redirect_with_flash(
             "/notifications",
-            "Telegram bot has no active recipients.",
+            "Telegram bot is not connected.",
             "error",
         )
     summary = await run_reminder_sweep(
         session_factory=request.app.state.session_factory,
         sender=sender,
-        recipient_chat_ids=recipients,
+        recipient_chat_ids=settings.notify_id_set,
         clock=clock,
     )
     retried = await retry_failed_notifications(

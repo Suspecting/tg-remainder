@@ -83,7 +83,4 @@ DEFAULT_SETTINGS: dict[str, tuple[str, str]] = {
     "preserve_billing_day": ("false", "bool"),
     "backup_retention_days": ("30", "int"),
     "expiring_window_days": ("3", "int"),
-    "extra_admin_telegram_ids": ("[]", "json"),
-    "extra_notify_telegram_ids": ("[]", "json"),
-    "notify_root_admins": ("true", "bool"),
 }
