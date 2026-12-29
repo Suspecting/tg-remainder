@@ -15,11 +15,12 @@ from docx.oxml.ns import nsdecls, qn
 from docx.shared import Inches, Pt, RGBColor
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.dates import compute_days_left, derive_display_state, format_date_display
+from app.domain.dates import derive_display_state, format_date_display
 from app.domain.enums import DerivedState, PaymentStatus
 from app.domain.money import format_minor_amount
 from app.domain.phone import format_phone_display
 from app.services.customer_service import list_customers
+from app.services.export_service import resolve_plan_group_label, subscription_export_sheet_row
 from app.services.payment_service import list_payments
 from app.services.subscription_service import list_subscriptions
 
@@ -28,15 +29,6 @@ _XML_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 _HEADER_BG = "18181B"
 _ZEBRA_BG = "F4F4F5"
 _BORDER_HEX = "D4D4D8"
-
-_STATE_TEXT: dict[str, str] = {
-    DerivedState.ACTIVE: "Active",
-    DerivedState.EXPIRING_SOON: "Expiring Soon",
-    DerivedState.DUE_TODAY: "Due Today",
-    DerivedState.EXPIRED: "Expired",
-    DerivedState.PAUSED: "Paused",
-    DerivedState.CANCELLED: "Cancelled",
-}
 
 
 def _safe_text(value: object) -> str:
@@ -202,12 +194,19 @@ async def _append_subscriptions_section(
     with_heading: bool = False,
 ) -> None:
     subs = await list_subscriptions(
-        session, today=today, state_filter="all", expiring_window_days=expiring_window_days,
+        session,
+        today=today,
+        state_filter="all",
+        expiring_window_days=expiring_window_days,
         limit=10000,
     )
     active_c = expiring_c = due_c = expired_c = 0
-    rows: list[list[str]] = []
-    for s in subs:
+    grouped: dict[str, list] = {}
+    subs_sorted = sorted(
+        subs,
+        key=lambda s: (s.plan.sort_order if s.plan else 999, s.expiry_date, s.id),
+    )
+    for s in subs_sorted:
         derived = derive_display_state(
             s.status, s.expiry_date, today, expiring_window_days=expiring_window_days
         )
@@ -219,66 +218,68 @@ async def _append_subscriptions_section(
             due_c += 1
         elif derived == DerivedState.EXPIRED:
             expired_c += 1
-
-        days_left = compute_days_left(s.expiry_date, today)
-        if days_left > 0:
-            days_txt = f"{days_left}d left"
-        elif days_left == 0:
-            days_txt = "Today"
-        else:
-            days_txt = f"{abs(days_left)}d ago"
-
-        contact_bits = []
-        phone_fmt = format_phone_display(s.customer.whatsapp_number or s.customer.phone)
-        if phone_fmt:
-            contact_bits.append(phone_fmt)
-        if s.customer.telegram_username:
-            contact_bits.append(f"@{s.customer.telegram_username}")
-
-        rows.append(
-            [
-                str(s.id),
-                s.customer.full_name,
-                " | ".join(contact_bits) or "—",
-                s.service_name,
-                s.plan.name if s.plan else "Custom",
-                format_minor_amount(s.amount_minor, s.currency),
-                format_date_display(s.start_date),
-                format_date_display(s.expiry_date),
-                days_txt,
-                _STATE_TEXT.get(derived, str(derived)),
-            ]
-        )
+        grp = resolve_plan_group_label(s.plan.name if s.plan else None)
+        grouped.setdefault(grp, []).append(s)
 
     summary = (
         f"Total: {len(subs)}  |  Active: {active_c}  |  Expiring Soon: {expiring_c}  |  "
         f"Due Today: {due_c}  |  Expired: {expired_c}"
     )
     if with_heading:
-        _add_section_title(doc, "Subscriptions & Expiry Schedule", summary)
+        _add_section_title(doc, "Subscriptions & Renew Dates", summary)
     else:
         p = doc.add_paragraph(summary)
         p.paragraph_format.space_after = Pt(6)
         p.runs[0].font.size = Pt(9.5)
         p.runs[0].font.color.rgb = RGBColor(0x52, 0x52, 0x5B)
 
-    _add_styled_table(
-        doc,
-        [
-            "ID",
-            "Customer",
-            "Contact",
-            "Service / Bot",
-            "Plan",
-            "Amount",
-            "Start Date",
-            "Expiry Date",
-            "Days",
-            "Status",
-        ],
-        rows,
-        col_widths_inches=[0.45, 1.35, 1.75, 1.35, 0.85, 0.85, 0.95, 0.95, 0.75, 1.05],
-    )
+    if not grouped:
+        _add_styled_table(doc, ["NO."], [])
+        return
+
+    # One neat table per plan group matching spreadsheet layout (e.g. 1 MONTH BOTS, 3 MONTHS BOTS).
+    for group_label, group_subs in grouped.items():
+        rows: list[list[str]] = []
+        for idx, s in enumerate(group_subs, start=1):
+            data = subscription_export_sheet_row(
+                s,
+                row_no=idx,
+                today=today,
+                expiring_window_days=expiring_window_days,
+            )
+            rows.append(
+                [
+                    "",
+                    data["no"],
+                    data["customer_name"],
+                    data["contact_app"],
+                    data["bot_tag"],
+                    data["account_name"],
+                    data["renew_date"],
+                    data["price_inr"],
+                    data["price_usd"],
+                    data["status"],
+                ]
+            )
+        _add_styled_table(
+            doc,
+            [
+                group_label,
+                "NO.",
+                "CUSTOMER NAME",
+                "CONTACT APP",
+                "BOT TAG",
+                "ACCOUNT NAME",
+                "RENEW DATE",
+                "PRICE ₹",
+                "PRICE $",
+                "STATUS",
+            ],
+            rows,
+            col_widths_inches=[1.25, 0.45, 1.45, 1.25, 1.35, 1.35, 1.0, 0.85, 0.85, 0.88],
+        )
+        spacer = doc.add_paragraph()
+        spacer.paragraph_format.space_after = Pt(6)
 
 
 async def _append_customers_section(

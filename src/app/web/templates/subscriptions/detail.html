@@ -28,7 +28,14 @@
       <h2 class="card-title">Subscription Summary</h2>
       <div class="kv-list">
         <div class="kv-key">Plan</div><div>{{ sub.plan.name if sub.plan else 'Custom Plan' }}</div>
-        <div class="kv-key">Amount</div><div class="tabular"><strong>{{ sub.amount_minor|money(sub.currency) }}</strong></div>
+        <div class="kv-key">Amount</div>
+        <div class="tabular">
+          <strong>{{ sub.amount_minor|money(sub.currency) }}</strong>
+          {% if sub.price_usd_minor %} / {{ sub.price_usd_minor|money('USD') }}{% endif %}
+        </div>
+        <div class="kv-key">Contact App</div><div>{{ sub.contact_app or 'Auto' }}</div>
+        <div class="kv-key">Bot Tag</div><div>{{ sub.bot_tag or sub.service_name }}</div>
+        <div class="kv-key">Account Name</div><div>{{ sub.account_name or ('@' ~ sub.customer.telegram_username if sub.customer.telegram_username else 'Auto') }}</div>
         <div class="kv-key">Start Date</div><div class="tabular">{{ sub.start_date|datefmt }}</div>
         <div class="kv-key">Expiry Date</div>
         <div class="tabular"><strong>{{ sub.expiry_date|datefmt }}</strong> ({{ info.days_left|days_label }})</div>

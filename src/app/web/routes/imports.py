@@ -207,7 +207,9 @@ async def export_data(
         content = await export_customers_csv(db)
         filename = f"customers_{today.isoformat()}.csv"
     elif entity == "subscriptions":
-        content = await export_subscriptions_csv(db, today=today)
+        content = await export_subscriptions_csv(
+            db, today=today, expiring_window_days=app_settings.expiring_window_days
+        )
         filename = f"subscriptions_{today.isoformat()}.csv"
     elif entity == "payments":
         content = await export_payments_csv(db, tz_name=app_settings.timezone)

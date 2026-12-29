@@ -79,6 +79,30 @@
                value="{{ form_data.currency if form_data else (sub.currency if sub else app_settings.default_currency) }}">
       </div>
 
+      <div class="form-group">
+        <label for="price_usd">Price $ (optional USD export column)</label>
+        <input id="price_usd" type="text" name="price_usd" placeholder="e.g. 5 or 10.00"
+               value="{{ form_data.price_usd if form_data else (sub.price_usd_minor|money_input if sub and sub.price_usd_minor is not none else '') }}">
+      </div>
+
+      <div class="form-group">
+        <label for="contact_app">Contact App (optional)</label>
+        <input id="contact_app" type="text" name="contact_app" placeholder="e.g. Telegram / WhatsApp"
+               value="{{ form_data.contact_app if form_data else (sub.contact_app or '' if sub else '') }}">
+      </div>
+
+      <div class="form-group">
+        <label for="bot_tag">Bot Tag (optional)</label>
+        <input id="bot_tag" type="text" name="bot_tag" placeholder="e.g. @bankfarmbot"
+               value="{{ form_data.bot_tag if form_data else (sub.bot_tag or '' if sub else '') }}">
+      </div>
+
+      <div class="form-group span-2">
+        <label for="account_name">Account Name (optional)</label>
+        <input id="account_name" type="text" name="account_name" placeholder="e.g. @customer_account"
+               value="{{ form_data.account_name if form_data else (sub.account_name or '' if sub else '') }}">
+      </div>
+
       {% if not sub %}
       <div class="form-group">
         <label for="payment_method">Initial Payment Method</label>

@@ -161,7 +161,11 @@ async def create_subscription(
     start_date: date,
     expiry_date: date | None = None,
     amount_minor: int | None = None,
+    price_usd_minor: int | None = None,
     currency: str | None = None,
+    contact_app: str | None = None,
+    bot_tag: str | None = None,
+    account_name: str | None = None,
     preserve_billing_day: bool = False,
     suppress_reminders: bool = False,
     notes: str | None = None,
@@ -209,6 +213,8 @@ async def create_subscription(
     )
     if resolved_amount < 0:
         raise ValidationDomainError("Subscription amount cannot be negative.")
+    if price_usd_minor is not None and price_usd_minor < 0:
+        raise ValidationDomainError("USD price cannot be negative.")
     resolved_currency = (currency or (plan.currency if plan else "INR")).strip().upper()
 
     sub = Subscription(
@@ -219,7 +225,11 @@ async def create_subscription(
         start_date=start_date,
         expiry_date=computed_expiry,
         amount_minor=resolved_amount,
+        price_usd_minor=price_usd_minor,
         currency=resolved_currency,
+        contact_app=contact_app.strip()[:40] if contact_app and contact_app.strip() else None,
+        bot_tag=bot_tag.strip()[:120] if bot_tag and bot_tag.strip() else None,
+        account_name=account_name.strip()[:120] if account_name and account_name.strip() else None,
         billing_anchor_day=start_date.day,
         version=1,
         suppress_reminders=suppress_reminders,
@@ -277,7 +287,11 @@ async def update_subscription(
     start_date: date,
     expiry_date: date,
     amount_minor: int,
+    price_usd_minor: int | None = None,
     currency: str,
+    contact_app: str | None = None,
+    bot_tag: str | None = None,
+    account_name: str | None = None,
     suppress_reminders: bool,
     notes: str | None,
     expected_version: int | None = None,
@@ -295,6 +309,8 @@ async def update_subscription(
         raise ValidationDomainError("Expiry date cannot be earlier than start date.")
     if amount_minor < 0:
         raise ValidationDomainError("Amount cannot be negative.")
+    if price_usd_minor is not None and price_usd_minor < 0:
+        raise ValidationDomainError("USD price cannot be negative.")
     if plan_id is not None and await session.get(Plan, plan_id) is None:
         raise NotFoundError(f"Plan #{plan_id} not found.")
 
@@ -304,7 +320,13 @@ async def update_subscription(
     sub.start_date = start_date
     sub.expiry_date = expiry_date
     sub.amount_minor = amount_minor
+    sub.price_usd_minor = price_usd_minor
     sub.currency = currency.strip().upper() or "INR"
+    sub.contact_app = contact_app.strip()[:40] if contact_app and contact_app.strip() else None
+    sub.bot_tag = bot_tag.strip()[:120] if bot_tag and bot_tag.strip() else None
+    sub.account_name = (
+        account_name.strip()[:120] if account_name and account_name.strip() else None
+    )
     sub.suppress_reminders = suppress_reminders
     sub.notes = notes.strip() if notes and notes.strip() else None
     sub.version += 1

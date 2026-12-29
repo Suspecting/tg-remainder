@@ -174,7 +174,11 @@ async def subscription_create_submit(
     start_date: str = Form(""),
     expiry_date: str = Form(""),
     amount: str = Form(""),
+    price_usd: str = Form(""),
     currency: str = Form(""),
+    contact_app: str = Form(""),
+    bot_tag: str = Form(""),
+    account_name: str = Form(""),
     notes: str = Form(""),
     suppress_reminders: str = Form(""),
     record_initial_payment: str = Form(""),
@@ -193,7 +197,11 @@ async def subscription_create_submit(
         "start_date": start_date,
         "expiry_date": expiry_date,
         "amount": amount,
+        "price_usd": price_usd,
         "currency": currency,
+        "contact_app": contact_app,
+        "bot_tag": bot_tag,
+        "account_name": account_name,
         "notes": notes,
         "suppress_reminders": bool(suppress_reminders),
         "record_initial_payment": bool(record_initial_payment),
@@ -204,6 +212,7 @@ async def subscription_create_submit(
         start_dt = parse_iso_date(start_date) if start_date.strip() else today
         expiry_dt = parse_iso_date(expiry_date) if expiry_date.strip() else None
         amt_minor = parse_amount_to_minor(amount) if amount.strip() else None
+        usd_minor = parse_amount_to_minor(price_usd) if price_usd.strip() else None
         sub = await create_subscription(
             db,
             customer_id=cid,
@@ -212,7 +221,11 @@ async def subscription_create_submit(
             start_date=start_dt,
             expiry_date=expiry_dt,
             amount_minor=amt_minor,
+            price_usd_minor=usd_minor,
             currency=currency.strip() or app_settings.default_currency,
+            contact_app=contact_app or None,
+            bot_tag=bot_tag or None,
+            account_name=account_name or None,
             preserve_billing_day=app_settings.preserve_billing_day,
             suppress_reminders=suppress_reminders.lower() in {"on", "true", "1", "yes"},
             notes=notes or None,
@@ -346,7 +359,11 @@ async def subscription_edit_submit(
     start_date: str = Form(""),
     expiry_date: str = Form(""),
     amount: str = Form("0"),
+    price_usd: str = Form(""),
     currency: str = Form("INR"),
+    contact_app: str = Form(""),
+    bot_tag: str = Form(""),
+    account_name: str = Form(""),
     notes: str = Form(""),
     suppress_reminders: str = Form(""),
     expected_version: int = Form(0),
@@ -356,6 +373,7 @@ async def subscription_edit_submit(
 ):
     try:
         pid = int(plan_id) if plan_id.strip().isdigit() else None
+        usd_minor = parse_amount_to_minor(price_usd) if price_usd.strip() else None
         sub = await update_subscription(
             db,
             subscription_id,
@@ -364,7 +382,11 @@ async def subscription_edit_submit(
             start_date=parse_iso_date(start_date),
             expiry_date=parse_iso_date(expiry_date),
             amount_minor=parse_amount_to_minor(amount),
+            price_usd_minor=usd_minor,
             currency=currency,
+            contact_app=contact_app or None,
+            bot_tag=bot_tag or None,
+            account_name=account_name or None,
             suppress_reminders=suppress_reminders.lower() in {"on", "true", "1", "yes"},
             notes=notes or None,
             expected_version=expected_version if expected_version > 0 else None,

@@ -12,11 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clock import Clock
 from app.db.models import Customer, Plan
-from app.domain.dates import parse_iso_date
-from app.domain.enums import ActorType, PaymentSource
+from app.domain.dates import (
+    compute_days_left,
+    derive_display_state,
+    format_date_display,
+    parse_iso_date,
+)
+from app.domain.enums import ActorType, DerivedState, PaymentSource
 from app.domain.errors import ValidationDomainError
-from app.domain.money import minor_to_input_str, parse_amount_to_minor
-from app.domain.phone import clean_telegram_username, normalize_phone_digits
+from app.domain.money import format_minor_amount, minor_to_input_str, parse_amount_to_minor
+from app.domain.phone import clean_telegram_username, format_phone_display, normalize_phone_digits
 from app.services.customer_service import create_customer, list_customers
 from app.services.payment_service import list_payments
 from app.services.subscription_service import create_subscription, list_subscriptions
@@ -107,39 +112,167 @@ async def export_customers_csv(session: AsyncSession) -> str:
     )
 
 
-async def export_subscriptions_csv(session: AsyncSession, *, today: date) -> str:
-    subs = await list_subscriptions(session, today=today, state_filter="all", limit=10000)
-    rows = [
-        [
-            s.id,
-            s.customer.full_name,
-            s.customer.phone or "",
-            f"@{s.customer.telegram_username}" if s.customer.telegram_username else "",
-            s.service_name,
-            s.plan.code if s.plan else "",
-            s.status,
-            s.start_date.isoformat(),
-            s.expiry_date.isoformat(),
-            minor_to_input_str(s.amount_minor),
-            s.currency,
-            s.notes or "",
-        ]
-        for s in subs
-    ]
+_STATE_LABELS: dict[str, str] = {
+    DerivedState.ACTIVE: "Active",
+    DerivedState.EXPIRING_SOON: "Expiring Soon",
+    DerivedState.DUE_TODAY: "Due Today",
+    DerivedState.EXPIRED: "Expired",
+    DerivedState.PAUSED: "Paused",
+    DerivedState.CANCELLED: "Cancelled",
+}
+
+
+def resolve_plan_group_label(plan_name: str | None) -> str:
+    """Match spreadsheet group labels like '1 MONTH BOTS', '3 MONTHS BOTS', '1 YEAR BOTS'."""
+    if not plan_name:
+        return "CUSTOM BOTS"
+    upper = plan_name.strip().upper()
+    return upper if upper.endswith("BOTS") else f"{upper} BOTS"
+
+
+def resolve_contact_app(sub) -> str:
+    if sub.contact_app:
+        return sub.contact_app
+    c = sub.customer
+    if c.telegram_username and (c.whatsapp_number or c.phone):
+        return "Telegram / WhatsApp"
+    if c.telegram_username:
+        return "Telegram"
+    if c.whatsapp_number:
+        return "WhatsApp"
+    if c.phone:
+        return "Phone"
+    if c.email:
+        return "Email"
+    return "—"
+
+
+def resolve_account_name(sub) -> str:
+    if sub.account_name:
+        return sub.account_name
+    c = sub.customer
+    if c.telegram_username:
+        return f"@{c.telegram_username}"
+    if c.whatsapp_number or c.phone:
+        return format_phone_display(c.whatsapp_number or c.phone)
+    if c.email:
+        return c.email
+    return "—"
+
+
+def resolve_prices(sub) -> tuple[str, str]:
+    """Return (price_inr_str, price_usd_str) matching PRICE ₹ and PRICE $ columns."""
+    curr = (sub.currency or "INR").upper()
+    if curr == "USD":
+        price_inr = ""
+        price_usd = format_minor_amount(sub.amount_minor, "USD") if sub.amount_minor > 0 else ""
+    else:
+        price_inr = format_minor_amount(sub.amount_minor, "INR") if curr == "INR" else (
+            format_minor_amount(sub.amount_minor, curr)
+        )
+        price_usd = (
+            format_minor_amount(sub.price_usd_minor, "USD")
+            if sub.price_usd_minor is not None and sub.price_usd_minor > 0
+            else ""
+        )
+    return price_inr, price_usd
+
+
+def subscription_export_sheet_row(
+    sub,
+    *,
+    row_no: int,
+    today: date,
+    expiring_window_days: int = 3,
+) -> dict[str, str]:
+    """Shared row mapping used by both CSV and DOCX exports."""
+    days_left = compute_days_left(sub.expiry_date, today)
+    if days_left > 0:
+        days_txt = f"{days_left}d left"
+    elif days_left == 0:
+        days_txt = "Today"
+    else:
+        days_txt = f"{abs(days_left)}d ago"
+
+    derived = derive_display_state(
+        sub.status, sub.expiry_date, today, expiring_window_days=expiring_window_days
+    )
+    price_inr, price_usd = resolve_prices(sub)
+    return {
+        "plan_group": resolve_plan_group_label(sub.plan.name if sub.plan else None),
+        "no": str(row_no),
+        "customer_name": sub.customer.full_name,
+        "contact_app": resolve_contact_app(sub),
+        "bot_tag": sub.bot_tag or sub.service_name,
+        "account_name": resolve_account_name(sub),
+        "renew_date": format_date_display(sub.expiry_date),
+        "price_inr": price_inr,
+        "price_usd": price_usd,
+        "status": _STATE_LABELS.get(derived, str(derived)),
+        "days_left": days_txt,
+        "notes": sub.notes or "",
+    }
+
+
+async def export_subscriptions_csv(
+    session: AsyncSession,
+    *,
+    today: date,
+    expiring_window_days: int = 3,
+) -> str:
+    subs = await list_subscriptions(
+        session,
+        today=today,
+        state_filter="all",
+        expiring_window_days=expiring_window_days,
+        limit=10000,
+    )
+    # Sort by plan order then renewal date so each plan group stays neatly together.
+    subs_sorted = sorted(
+        subs,
+        key=lambda s: (s.plan.sort_order if s.plan else 999, s.expiry_date, s.id),
+    )
+    rows: list[list[object]] = []
+    group_counts: dict[str, int] = {}
+    for s in subs_sorted:
+        grp = resolve_plan_group_label(s.plan.name if s.plan else None)
+        group_counts[grp] = group_counts.get(grp, 0) + 1
+        data = subscription_export_sheet_row(
+            s,
+            row_no=group_counts[grp],
+            today=today,
+            expiring_window_days=expiring_window_days,
+        )
+        rows.append(
+            [
+                data["plan_group"],
+                data["no"],
+                data["customer_name"],
+                data["contact_app"],
+                data["bot_tag"],
+                data["account_name"],
+                data["renew_date"],
+                data["price_inr"],
+                data["price_usd"],
+                data["status"],
+                data["days_left"],
+                data["notes"],
+            ]
+        )
     return _write_csv(
         [
-            "id",
-            "customer_name",
-            "phone",
-            "telegram_username",
-            "service_name",
-            "plan_code",
-            "status",
-            "start_date",
-            "expiry_date",
-            "amount",
-            "currency",
-            "notes",
+            "PLAN GROUP",
+            "NO.",
+            "CUSTOMER NAME",
+            "CONTACT APP",
+            "BOT TAG",
+            "ACCOUNT NAME",
+            "RENEW DATE",
+            "PRICE ₹",
+            "PRICE $",
+            "STATUS",
+            "DAYS",
+            "NOTES",
         ],
         rows,
     )

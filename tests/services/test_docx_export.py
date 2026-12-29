@@ -1,4 +1,4 @@
-"""Service tests for formatted .docx table exports."""
+"""Service tests for formatted .docx table exports matching user's renew-dates sheet."""
 
 from __future__ import annotations
 
@@ -15,11 +15,14 @@ from app.services.docx_export_service import (
     export_payments_docx,
     export_subscriptions_docx,
 )
+from app.services.export_service import export_subscriptions_csv
 from app.services.plan_service import get_plan_by_code
 from app.services.subscription_service import create_subscription, extend_subscription
 
 
-async def test_docx_exports_produce_valid_tables(db_factory, fake_clock: FakeClock) -> None:
+async def test_docx_and_csv_exports_match_sheet_columns(
+    db_factory, fake_clock: FakeClock
+) -> None:
     async with db_factory() as session:
         plan = await get_plan_by_code(session, "1m")
         assert plan is not None
@@ -38,6 +41,10 @@ async def test_docx_exports_produce_valid_tables(db_factory, fake_clock: FakeClo
             start_date=date(2026, 11, 30),
             expiry_date=date(2026, 12, 30),
             amount_minor=30000,
+            price_usd_minor=400,
+            contact_app="WhatsApp",
+            bot_tag="@bankfarmbot",
+            account_name="Alone24_Main",
         )
         await extend_subscription(
             session,
@@ -52,17 +59,41 @@ async def test_docx_exports_produce_valid_tables(db_factory, fake_clock: FakeClo
 
         today = fake_clock.today("Asia/Kolkata")
         subs_bytes = await export_subscriptions_docx(session, today=today)
+        subs_csv = await export_subscriptions_csv(session, today=today)
         cust_bytes = await export_customers_docx(session)
         pay_bytes = await export_payments_docx(session)
         full_bytes = await export_full_report_docx(session, today=today)
 
+    expected_headers = [
+        "1 MONTH BOTS",
+        "NO.",
+        "CUSTOMER NAME",
+        "CONTACT APP",
+        "BOT TAG",
+        "ACCOUNT NAME",
+        "RENEW DATE",
+        "PRICE ₹",
+        "PRICE $",
+        "STATUS",
+    ]
     subs_doc = Document(io.BytesIO(subs_bytes))
     assert len(subs_doc.tables) == 1
-    row_text = " | ".join(cell.text for cell in subs_doc.tables[0].rows[1].cells)
-    assert "Alone24" in row_text
-    assert "Bank Bot" in row_text
-    assert "30 Jan 2027" in row_text
-    assert "₹300" in row_text
+    assert [c.text for c in subs_doc.tables[0].rows[0].cells] == expected_headers
+    row_cells = [c.text for c in subs_doc.tables[0].rows[1].cells]
+    assert row_cells[1] == "1"
+    assert row_cells[2] == "Alone24"
+    assert row_cells[3] == "WhatsApp"
+    assert row_cells[4] == "@bankfarmbot"
+    assert row_cells[5] == "Alone24_Main"
+    assert row_cells[6] == "30 Jan 2027"
+    assert row_cells[7] == "₹300"
+    assert row_cells[8] == "$4"
+
+    assert (
+        "PLAN GROUP,NO.,CUSTOMER NAME,CONTACT APP,BOT TAG,ACCOUNT NAME,"
+        "RENEW DATE,PRICE ₹,PRICE $,STATUS,DAYS,NOTES" in subs_csv
+    )
+    assert "Alone24,WhatsApp,'@bankfarmbot,Alone24_Main,30 Jan 2027,₹300,$4" in subs_csv
 
     cust_doc = Document(io.BytesIO(cust_bytes))
     assert len(cust_doc.tables) == 1
