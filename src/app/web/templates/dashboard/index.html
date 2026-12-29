@@ -62,7 +62,10 @@
                   <div class="soft">@{{ sub.customer.telegram_username }}</div>
                 {% endif %}
               </td>
-              <td data-label="Bot Tag">{{ sub.bot_tag or sub.service_name }}</td>
+              <td data-label="Bot Tag">
+                {% if sub.main_heading %}<span class="badge badge-slate">{{ sub.main_heading|upper }}</span> {% endif %}
+                {{ sub.bot_tag or sub.service_name }}
+              </td>
               <td class="tabular" data-label="Renew Date">
                 <span>{{ sub.expiry_date|datefmt }} <span class="soft">({{ info.days_left|days_label }})</span></span>
               </td>

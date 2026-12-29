@@ -42,6 +42,7 @@ from app.services.subscription_service import (
     extend_subscription,
     get_latest_reversible_payment,
     get_subscription_detail,
+    list_distinct_headings,
     list_subscriptions,
     preview_extension,
     snooze_subscription,
@@ -218,6 +219,7 @@ async def subscription_new_form(
     today = clock.today(app_settings.timezone)
     customers = await list_customers(db, include_archived=False, limit=1000)
     plans = await list_plans(db, active_only=True)
+    headings = await list_distinct_headings(db)
     prefill: dict[str, object] = {}
     if customer_id is not None:
         try:
@@ -250,6 +252,7 @@ async def subscription_new_form(
             "sub": None,
             "customers": customers,
             "plans": plans,
+            "headings": headings,
             "selected_customer_id": customer_id,
             "default_start_date": today.isoformat(),
             "error": None,
@@ -261,6 +264,7 @@ async def subscription_new_form(
 @router.post("/new")
 async def subscription_create_submit(
     request: Request,
+    main_heading: str = Form(""),
     full_name: str = Form(""),
     contact_app: str = Form(""),
     bot_tag: str = Form(""),
@@ -277,6 +281,7 @@ async def subscription_create_submit(
     app_settings = await load_settings(db)
     today = clock.today(app_settings.timezone)
     form_data = {
+        "main_heading": main_heading,
         "full_name": full_name,
         "contact_app": contact_app,
         "bot_tag": bot_tag,
@@ -320,6 +325,7 @@ async def subscription_create_submit(
             contact_app=contact_app or None,
             bot_tag=clean_bot_tag,
             account_name=account_name or None,
+            main_heading=main_heading or None,
             preserve_billing_day=app_settings.preserve_billing_day,
             source=PaymentSource.WEB_PANEL,
             clock=clock,
@@ -331,6 +337,7 @@ async def subscription_create_submit(
         await db.rollback()
         customers = await list_customers(db, include_archived=False, limit=1000)
         plans = await list_plans(db, active_only=True)
+        headings = await list_distinct_headings(db)
         return await render_page(
             request,
             "subscriptions/form.html",
@@ -342,6 +349,7 @@ async def subscription_create_submit(
                 "sub": None,
                 "customers": customers,
                 "plans": plans,
+                "headings": headings,
                 "selected_customer_id": None,
                 "default_start_date": today.isoformat(),
                 "error": str(exc),
@@ -426,6 +434,7 @@ async def subscription_edit_form(
     except NotFoundError:
         return redirect_with_flash("/subscriptions", "Subscription not found.", "error")
     plans = await list_plans(db, active_only=False)
+    headings = await list_distinct_headings(db)
     return await render_page(
         request,
         "subscriptions/form.html",
@@ -436,6 +445,7 @@ async def subscription_edit_form(
             "sub": sub,
             "customers": [sub.customer],
             "plans": plans,
+            "headings": headings,
             "selected_customer_id": sub.customer_id,
             "default_start_date": sub.start_date.isoformat(),
             "error": None,
@@ -448,6 +458,7 @@ async def subscription_edit_form(
 async def subscription_edit_submit(
     subscription_id: int,
     request: Request,
+    main_heading: str = Form(""),
     plan_id: str = Form(""),
     contact_app: str = Form(""),
     bot_tag: str = Form(""),
@@ -482,6 +493,7 @@ async def subscription_edit_submit(
             contact_app=contact_app or None,
             bot_tag=clean_bot_tag,
             account_name=account_name or None,
+            main_heading=main_heading or None,
             suppress_reminders=existing.suppress_reminders,
             notes=existing.notes,
             expected_version=expected_version if expected_version > 0 else None,
@@ -495,6 +507,7 @@ async def subscription_edit_submit(
         await db.rollback()
         sub = await get_subscription_detail(db, subscription_id)
         plans = await list_plans(db, active_only=False)
+        headings = await list_distinct_headings(db)
         return await render_page(
             request,
             "subscriptions/form.html",
@@ -506,6 +519,7 @@ async def subscription_edit_submit(
                 "sub": sub,
                 "customers": [sub.customer],
                 "plans": plans,
+                "headings": headings,
                 "selected_customer_id": sub.customer_id,
                 "default_start_date": sub.start_date.isoformat(),
                 "error": str(exc),

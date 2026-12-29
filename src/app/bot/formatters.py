@@ -85,9 +85,14 @@ def format_subscription_list_page(
         else:
             icon = "🟢"
         amt = format_minor_amount(sub.amount_minor, sub.currency)
+        heading_tag = (
+            f"[{html.escape(sub.main_heading.strip().upper())}] "
+            if sub.main_heading and sub.main_heading.strip()
+            else ""
+        )
         lines.append(
-            f"{icon} <b>#{sub.id} {html.escape(sub.customer.full_name)}</b> — "
-            f"{html.escape(sub.service_name)}\n"
+            f"{icon} <b>{heading_tag}#{sub.id} {html.escape(sub.customer.full_name)}</b> — "
+            f"{html.escape(sub.bot_tag or sub.service_name)}\n"
             f"    {html.escape(format_date_display(sub.expiry_date))} "
             f"({html.escape(format_days_label(days_left))}) • {html.escape(amt)}"
         )

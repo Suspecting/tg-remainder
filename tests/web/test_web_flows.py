@@ -127,6 +127,7 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
             "/subscriptions/new",
             data={
                 "csrf_token": csrf,
+                "main_heading": "Rain Bot",
                 "plan_id": "1",
                 "full_name": "Rahul <script>alert(1)</script>",
                 "contact_app": "Telegram",
@@ -206,6 +207,7 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
         )
         assert r_send.status_code == 303
         assert len(sender.messages) == 1
+        assert sender.messages[0].html_text.startswith("<b>RAIN BOT</b>\n")
         assert "<pre>" in sender.messages[0].html_text
 
         # 13. All main pages render 200 OK (and /payments returns 404)

@@ -114,6 +114,7 @@ def build_admin_card_html(
     telegram_username: str | None,
     notes: str | None,
     copyable_message: str,
+    main_heading: str | None = None,
 ) -> str:
     """Format Telegram HTML card with admin metadata and an isolated <pre> copy block."""
     if reminder_type == ReminderType.MANUAL:
@@ -134,17 +135,22 @@ def build_admin_card_html(
         contact_parts.append(f"@{html.escape(telegram_username)}")
     contact_str = " | ".join(contact_parts) if contact_parts else "—"
 
-    lines = [
-        header,
-        "",
-        f"👤 <b>Customer:</b> {html.escape(customer_name)}",
-        f"🤖 <b>Service:</b> {html.escape(service_name)}",
-        f"📦 <b>Plan:</b> {html.escape(plan_name or 'Custom')} "
-        f"({html.escape(format_minor_amount(amount_minor, currency))})",
-        f"📅 <b>Expiry:</b> {html.escape(format_date_display(expiry_date))} "
-        f"({html.escape(format_days_label(days_left))})",
-        f"📞 <b>Contact:</b> {contact_str}",
-    ]
+    lines: list[str] = []
+    if main_heading and main_heading.strip():
+        lines.append(f"<b>{html.escape(main_heading.strip().upper())}</b>")
+    lines.extend(
+        [
+            header,
+            "",
+            f"👤 <b>Customer:</b> {html.escape(customer_name)}",
+            f"🤖 <b>Bot:</b> {html.escape(service_name)}",
+            f"📦 <b>Plan:</b> {html.escape(plan_name or 'Custom')} "
+            f"({html.escape(format_minor_amount(amount_minor, currency))})",
+            f"📅 <b>Expiry:</b> {html.escape(format_date_display(expiry_date))} "
+            f"({html.escape(format_days_label(days_left))})",
+            f"📞 <b>Contact:</b> {contact_str}",
+        ]
+    )
     if notes and notes.strip():
         snippet = notes.strip()
         if len(snippet) > 220:

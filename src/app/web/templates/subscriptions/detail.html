@@ -5,7 +5,8 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">
-      {{ sub.customer.full_name }} — {{ sub.service_name }}
+      {% if sub.main_heading %}<span class="badge badge-slate">{{ sub.main_heading|upper }}</span> {% endif %}
+      {{ sub.customer.full_name }} — {{ sub.bot_tag or sub.service_name }}
       <span class="badge {{ info.css }}">{{ info.label }}</span>
     </h1>
     <p class="page-subtitle">
@@ -27,6 +28,7 @@
     <section class="card">
       <h2 class="card-title">Subscription Summary</h2>
       <div class="kv-list">
+        <div class="kv-key">Main Heading</div><div><strong>{{ sub.main_heading|upper if sub.main_heading else '—' }}</strong></div>
         <div class="kv-key">Plan</div><div>{{ sub.plan.name if sub.plan else 'Custom Plan' }}</div>
         <div class="kv-key">Amount</div>
         <div class="tabular">

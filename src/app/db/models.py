@@ -112,6 +112,7 @@ class Subscription(Base, TimestampMixin):
         ForeignKey("plans.id", ondelete="SET NULL"), nullable=True
     )
     service_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    main_heading: Mapped[str | None] = mapped_column(String(120), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     expiry_date: Mapped[date] = mapped_column(Date, nullable=False)

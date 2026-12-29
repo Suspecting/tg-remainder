@@ -30,6 +30,22 @@
     {% endif %}
 
     <div class="form-grid">
+      <div class="form-group span-2">
+        <label for="main_heading">Telegram Alert Main Heading (shown in bold at top)</label>
+        <input id="main_heading" type="text" name="main_heading" list="heading-options"
+               placeholder="e.g. LORDS BOT or RAIN BOT"
+               value="{{ form_data.main_heading if form_data else (sub.main_heading or '' if sub else '') }}">
+        <datalist id="heading-options">
+          <option value="LORDS BOT"></option>
+          <option value="RAIN BOT"></option>
+          {% for h in headings %}
+            {% if h.upper() not in ('LORDS BOT', 'RAIN BOT') %}
+              <option value="{{ h }}"></option>
+            {% endif %}
+          {% endfor %}
+        </datalist>
+      </div>
+
       <div class="form-group">
         <label for="plan_id">Plan</label>
         <select id="plan_id" name="plan_id">

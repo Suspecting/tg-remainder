@@ -166,6 +166,7 @@ async def create_subscription(
     contact_app: str | None = None,
     bot_tag: str | None = None,
     account_name: str | None = None,
+    main_heading: str | None = None,
     preserve_billing_day: bool = False,
     suppress_reminders: bool = False,
     notes: str | None = None,
@@ -230,6 +231,7 @@ async def create_subscription(
         contact_app=contact_app.strip()[:40] if contact_app and contact_app.strip() else None,
         bot_tag=bot_tag.strip()[:120] if bot_tag and bot_tag.strip() else None,
         account_name=account_name.strip()[:120] if account_name and account_name.strip() else None,
+        main_heading=main_heading.strip()[:120] if main_heading and main_heading.strip() else None,
         billing_anchor_day=start_date.day,
         version=1,
         suppress_reminders=suppress_reminders,
@@ -292,6 +294,7 @@ async def update_subscription(
     contact_app: str | None = None,
     bot_tag: str | None = None,
     account_name: str | None = None,
+    main_heading: str | None = None,
     suppress_reminders: bool,
     notes: str | None,
     expected_version: int | None = None,
@@ -326,6 +329,9 @@ async def update_subscription(
     sub.bot_tag = bot_tag.strip()[:120] if bot_tag and bot_tag.strip() else None
     sub.account_name = (
         account_name.strip()[:120] if account_name and account_name.strip() else None
+    )
+    sub.main_heading = (
+        main_heading.strip()[:120] if main_heading and main_heading.strip() else None
     )
     sub.suppress_reminders = suppress_reminders
     sub.notes = notes.strip() if notes and notes.strip() else None
@@ -680,6 +686,17 @@ async def get_latest_reversible_payment(
     if payment and payment.new_expiry_date == sub.expiry_date:
         return payment
     return None
+
+
+async def list_distinct_headings(session: AsyncSession) -> list[str]:
+    """Return sorted distinct non-empty main_heading values for form suggestions."""
+    rows = await session.scalars(
+        select(Subscription.main_heading)
+        .where(Subscription.main_heading.is_not(None))
+        .distinct()
+        .order_by(asc(Subscription.main_heading))
+    )
+    return [val.strip() for val in rows.all() if val and val.strip()]
 
 
 def describe_subscription_state(

@@ -130,6 +130,7 @@ def build_subscription_card_payload(
         telegram_username=customer.telegram_username,
         notes=sub.notes,
         copyable_message=copy_msg,
+        main_heading=sub.main_heading,
     )
 
     is_expired = days_left < 0

@@ -51,7 +51,9 @@ def test_default_templates_validate_and_render() -> None:
         telegram_username="rahul_bot",
         notes="VIP <script>x</script>",
         copyable_message=msg_hi,
+        main_heading="Rain Bot & <Test>",
     )
+    assert card.startswith("<b>RAIN BOT &amp; &lt;TEST&gt;</b>\n")
     assert "<script>" not in card
     assert "&lt;Boss&gt; &amp; Co" in card
     assert "<pre>" in card and "</pre>" in card
