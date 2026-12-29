@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Subscriptions — TG Reminder{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Subscriptions</h1>
+    <p class="page-subtitle">Filter by expiring window, search customers or bots, and jump straight to renewals.</p>
+  </div>
+  <div class="actions-row">
+    <a href="/export/subscriptions" class="btn btn-secondary">Export CSV</a>
+    <a href="/subscriptions/new" class="btn btn-primary">+ New Subscription</a>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="tabs mb-2">
+    {% for key, label in [
+      ('all', 'All'),
+      ('urgent', 'Urgent'),
+      ('expiring', 'Expiring ≤' ~ app_settings.expiring_window_days ~ 'd'),
+      ('due_today', 'Due Today'),
+      ('expired', 'Expired'),
+      ('active', 'Active'),
+      ('paused', 'Paused'),
+      ('cancelled', 'Cancelled'),
+    ] %}
+      <a href="/subscriptions?state={{ key }}{% if q %}&q={{ q }}{% endif %}"
+         class="tab {% if state_filter == key %}active{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <form method="get" action="/subscriptions" class="search-bar">
+    <input type="hidden" name="state" value="{{ state_filter }}">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search customer, bot, phone, @username, #id...">
+    <button type="submit" class="btn btn-secondary">Search</button>
+    {% if q %}<a href="/subscriptions?state={{ state_filter }}" class="btn btn-ghost">Clear</a>{% endif %}
+  </form>
+</div>
+
+<div class="card">
+  {% if subs %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Customer</th>
+            <th>Service / Bot</th>
+            <th>Plan</th>
+            <th>Amount</th>
+            <th>Expiry</th>
+            <th>State</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sub in subs %}
+            {% set info = state_badge_info(sub.status, sub.expiry_date, today, app_settings.expiring_window_days) %}
+            <tr>
+              <td class="tabular soft">{{ sub.id }}</td>
+              <td>
+                <a href="/customers/{{ sub.customer_id }}"><strong>{{ sub.customer.full_name }}</strong></a>
+                <div class="soft">
+                  {{ sub.customer.phone|phonefmt }}
+                  {% if sub.customer.telegram_username %}@{{ sub.customer.telegram_username }}{% endif %}
+                </div>
+              </td>
+              <td>{{ sub.service_name }}</td>
+              <td>{{ sub.plan.name if sub.plan else 'Custom' }}</td>
+              <td class="tabular">{{ sub.amount_minor|money(sub.currency) }}</td>
+              <td class="tabular">
+                {{ sub.expiry_date|datefmt }}
+                <div class="soft">{{ info.days_left|days_label }}</div>
+              </td>
+              <td><span class="badge {{ info.css }}">{{ info.label }}</span></td>
+              <td class="text-right">
+                <a href="/subscriptions/{{ sub.id }}" class="btn btn-sm btn-primary">Manage</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">No subscriptions match this filter.</div>
+  {% endif %}
+</div>
+{% endblock %}

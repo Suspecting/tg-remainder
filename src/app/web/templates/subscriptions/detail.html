@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% block title %}{{ sub.customer.full_name }} — {{ sub.service_name }}{% endblock %}
+{% block content %}
+{% set info = state_badge_info(sub.status, sub.expiry_date, today, app_settings.expiring_window_days) %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">
+      {{ sub.customer.full_name }} — {{ sub.service_name }}
+      <span class="badge {{ info.css }}">{{ info.label }}</span>
+    </h1>
+    <p class="page-subtitle">
+      Subscription #{{ sub.id }} · v{{ sub.version }} ·
+      <a href="/customers/{{ sub.customer_id }}">View Customer Profile</a>
+    </p>
+  </div>
+  <div class="actions-row">
+    <form method="post" action="/subscriptions/{{ sub.id }}/send-reminder">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-primary">Send TG Card Now</button>
+    </form>
+    <a href="/subscriptions/{{ sub.id }}/edit" class="btn btn-secondary">Edit</a>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="stack">
+    <section class="card">
+      <h2 class="card-title">Subscription Summary</h2>
+      <div class="kv-list">
+        <div class="kv-key">Plan</div><div>{{ sub.plan.name if sub.plan else 'Custom Plan' }}</div>
+        <div class="kv-key">Amount</div><div class="tabular"><strong>{{ sub.amount_minor|money(sub.currency) }}</strong></div>
+        <div class="kv-key">Start Date</div><div class="tabular">{{ sub.start_date|datefmt }}</div>
+        <div class="kv-key">Expiry Date</div>
+        <div class="tabular"><strong>{{ sub.expiry_date|datefmt }}</strong> ({{ info.days_left|days_label }})</div>
+        <div class="kv-key">Snoozed Until</div><div class="tabular">{{ sub.snoozed_until|datefmt if sub.snoozed_until else '—' }}</div>
+        <div class="kv-key">Reminders</div><div>{{ 'Suppressed' if sub.suppress_reminders else 'Enabled' }}</div>
+        <div class="kv-key">Phone / WA</div><div class="tabular">{{ sub.customer.whatsapp_number|phonefmt or sub.customer.phone|phonefmt or '—' }}</div>
+        <div class="kv-key">Telegram</div><div>{% if sub.customer.telegram_username %}@{{ sub.customer.telegram_username }}{% else %}—{% endif %}</div>
+        <div class="kv-key">Notes</div><div>{{ sub.notes or '—' }}</div>
+      </div>
+
+      <div class="actions-row mt-3">
+        <form method="post" action="/subscriptions/{{ sub.id }}/snooze">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="days" value="1">
+          <button type="submit" class="btn btn-sm btn-secondary">Snooze 1d</button>
+        </form>
+        <form method="post" action="/subscriptions/{{ sub.id }}/snooze">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="days" value="2">
+          <button type="submit" class="btn btn-sm btn-secondary">Snooze 2d</button>
+        </form>
+        {% if sub.status == 'active' %}
+          <form method="post" action="/subscriptions/{{ sub.id }}/status" data-confirm="Pause reminders for this subscription?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="expected_version" value="{{ sub.version }}">
+            <input type="hidden" name="new_status" value="paused">
+            <button type="submit" class="btn btn-sm btn-secondary">Pause</button>
+          </form>
+          <form method="post" action="/subscriptions/{{ sub.id }}/status" data-confirm="Cancel this subscription?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="expected_version" value="{{ sub.version }}">
+            <input type="hidden" name="new_status" value="cancelled">
+            <button type="submit" class="btn btn-sm btn-danger">Cancel</button>
+          </form>
+        {% else %}
+          <form method="post" action="/subscriptions/{{ sub.id }}/status">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="expected_version" value="{{ sub.version }}">
+            <input type="hidden" name="new_status" value="active">
+            <button type="submit" class="btn btn-sm btn-primary">Reactivate</button>
+          </form>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card mt-3">
+      <div class="card-head">
+        <h2 class="card-title no-margin">Ready-to-Copy Renewal Message</h2>
+        <div class="actions-row">
+          <button type="button" class="btn btn-sm btn-primary" data-copy-target="copy-msg-box">Copy Message</button>
+          {% if whatsapp_url %}
+            <a href="{{ whatsapp_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary">WhatsApp</a>
+          {% endif %}
+          {% if telegram_url %}
+            <a href="{{ telegram_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary">Telegram</a>
+          {% endif %}
+        </div>
+      </div>
+      <div id="copy-msg-box" class="copy-box">{{ copy_message }}</div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <h2 class="card-title">Extend Subscription &amp; Record Payment</h2>
+      {% if sub.status == 'cancelled' %}
+        <div class="alert alert-info">This subscription is cancelled. Reactivate it before extending.</div>
+      {% else %}
+        <div id="extend-preview" class="preview-banner">Calculating live renewal preview...</div>
+        <form id="extend-form" data-sub-id="{{ sub.id }}" method="post" action="/subscriptions/{{ sub.id }}/extend">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="expected_version" value="{{ sub.version }}">
+          <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+
+          <div class="form-group">
+            <label for="ext_plan_id">Select Plan</label>
+            <select id="ext_plan_id" name="plan_id">
+              {% for p in plans %}
+                <option value="{{ p.id }}" {% if sub.plan_id == p.id %}selected{% endif %}>
+                  +{{ p.name }}{% if p.default_amount_minor > 0 %} ({{ p.default_amount_minor|money(p.currency) }}){% endif %}
+                </option>
+              {% endfor %}
+              <option value="">Custom Duration</option>
+            </select>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="custom_months">Custom Months</label>
+              <input id="custom_months" type="number" name="custom_months" min="0" value="0">
+            </div>
+            <div class="form-group">
+              <label for="custom_days">Custom Days</label>
+              <input id="custom_days" type="number" name="custom_days" min="0" value="0">
+            </div>
+            <div class="form-group">
+              <label for="ext_amount">Payment Amount (blank = default)</label>
+              <input id="ext_amount" type="text" name="amount" placeholder="{{ sub.amount_minor|money_input }}">
+            </div>
+            <div class="form-group">
+              <label for="ext_method">Payment Method</label>
+              <select id="ext_method" name="payment_method">
+                <option value="upi">UPI</option>
+                <option value="bank">Bank Transfer</option>
+                <option value="cash">Cash</option>
+                <option value="telegram">Telegram</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+          </div>
+
+          {% if is_expired %}
+            <div class="form-group">
+              <label>Subscription is Expired — Extend From:</label>
+              <label class="checkbox-row">
+                <input type="radio" name="base_mode" value="today" checked>
+                Today ({{ today|datefmt }}) — Recommended
+              </label>
+              <label class="checkbox-row">
+                <input type="radio" name="base_mode" value="old_expiry">
+                Old Expiry ({{ sub.expiry_date|datefmt }})
+              </label>
+            </div>
+          {% endif %}
+
+          <div class="form-group">
+            <label for="reference_note">Reference / UTR / Note (optional)</label>
+            <input id="reference_note" type="text" name="reference_note" placeholder="e.g. UPI Ref 412345...">
+          </div>
+
+          <button type="submit" class="btn btn-primary full-w">Confirm &amp; Extend Subscription</button>
+        </form>
+      {% endif %}
+    </section>
+
+    <section class="card mt-3">
+      <h2 class="card-title">Payment History</h2>
+      {% if payments %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Expiry Change</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th class="text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in payments %}
+                <tr>
+                  <td class="tabular soft">
+                    {{ p.paid_at.strftime('%d %b %Y') }}
+                    <div>{{ p.source }}</div>
+                  </td>
+                  <td class="tabular soft">{{ p.previous_expiry_date|datefmt }} → {{ p.new_expiry_date|datefmt }}</td>
+                  <td class="tabular"><strong>{{ p.amount_minor|money(p.currency) }}</strong></td>
+                  <td>
+                    {% if p.status == 'reversed' %}
+                      <span class="badge badge-red">Reversed</span>
+                    {% else %}
+                      <span class="badge badge-green">Paid</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-right">
+                    {% if reversible_payment_id == p.id %}
+                      <form method="post" action="/payments/{{ p.id }}/reverse" data-confirm="Reverse payment #{{ p.id }} and restore previous expiry?">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="redirect_to" value="/subscriptions/{{ sub.id }}">
+                        <button type="submit" class="btn btn-sm btn-danger">Undo</button>
+                      </form>
+                    {% else %}—{% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state">No payments logged yet.</div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<section class="card mt-3">
+  <h2 class="card-title">Recent Notifications Log</h2>
+  {% if notifications %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Created</th>
+            <th>Stage</th>
+            <th>Target Expiry</th>
+            <th>Chat ID</th>
+            <th>Status</th>
+            <th>Attempts / Error</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for n in notifications %}
+            <tr>
+              <td class="tabular soft">{{ n.created_at.strftime('%d %b %Y %H:%M UTC') }}</td>
+              <td class="mono">{{ n.reminder_type }}</td>
+              <td class="tabular">{{ n.target_expiry_date|datefmt }}</td>
+              <td class="tabular soft">{{ n.recipient_chat_id }}</td>
+              <td>
+                <span class="badge {% if n.status == 'sent' %}badge-green{% elif n.status == 'failed' %}badge-red{% else %}badge-slate{% endif %}">{{ n.status }}</span>
+              </td>
+              <td class="soft">{{ n.attempts }}{% if n.last_error %} · {{ n.last_error }}{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">No Telegram reminders recorded for this subscription yet.</div>
+  {% endif %}
+</section>
+{% endblock %}

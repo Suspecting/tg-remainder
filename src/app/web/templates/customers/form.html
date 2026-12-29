@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit Customer' if customer else 'New Customer' }} — TG Reminder{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ 'Edit Customer' if customer else 'Add Customer' }}</h1>
+    <p class="page-subtitle">Phone numbers are normalized automatically for WhatsApp links.</p>
+  </div>
+  <a href="{{ '/customers/' ~ customer.id if customer else '/customers' }}" class="btn btn-secondary">Back</a>
+</div>
+
+<div class="card card-narrow">
+  {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+  <form method="post" action="{{ '/customers/' ~ customer.id ~ '/edit' if customer else '/customers/new' }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid">
+      <div class="form-group span-2">
+        <label for="full_name">Full Name *</label>
+        <input id="full_name" type="text" name="full_name" required
+               value="{{ form_data.full_name if form_data else (customer.full_name if customer else '') }}">
+      </div>
+      <div class="form-group">
+        <label for="phone">Phone Number</label>
+        <input id="phone" type="text" name="phone" placeholder="9876543210 or +91..."
+               value="{{ form_data.phone if form_data else (customer.phone or '' if customer else '') }}">
+      </div>
+      <div class="form-group">
+        <label for="whatsapp_number">WhatsApp Number (optional)</label>
+        <input id="whatsapp_number" type="text" name="whatsapp_number" placeholder="Defaults to phone"
+               value="{{ form_data.whatsapp_number if form_data else (customer.whatsapp_number or '' if customer else '') }}">
+      </div>
+      <div class="form-group">
+        <label for="telegram_username">Telegram Username</label>
+        <input id="telegram_username" type="text" name="telegram_username" placeholder="@username"
+               value="{{ form_data.telegram_username if form_data else (customer.telegram_username or '' if customer else '') }}">
+      </div>
+      <div class="form-group">
+        <label for="telegram_user_id">Telegram Numeric ID (optional)</label>
+        <input id="telegram_user_id" type="number" name="telegram_user_id"
+               value="{{ form_data.telegram_user_id if form_data else (customer.telegram_user_id or '' if customer else '') }}">
+      </div>
+      <div class="form-group span-2">
+        <label for="email">Email (optional)</label>
+        <input id="email" type="email" name="email"
+               value="{{ form_data.email if form_data else (customer.email or '' if customer else '') }}">
+      </div>
+      <div class="form-group span-2">
+        <label for="notes">Notes</label>
+        <textarea id="notes" name="notes">{{ form_data.notes if form_data else (customer.notes or '' if customer else '') }}</textarea>
+      </div>
+    </div>
+    <div class="actions-row mt-2">
+      <button type="submit" class="btn btn-primary">{{ 'Save Changes' if customer else 'Create Customer' }}</button>
+      <a href="{{ '/customers/' ~ customer.id if customer else '/customers' }}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

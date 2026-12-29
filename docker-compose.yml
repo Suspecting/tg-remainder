@@ -1,0 +1,32 @@
+services:
+  tg-remainder:
+    build: .
+    container_name: tg-remainder
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data
+    stop_grace_period: 15s
+
+  # Optional HTTPS reverse proxy for production VPS (run with: docker compose --profile https up -d)
+  caddy:
+    image: caddy:2-alpine
+    container_name: tg-remainder-caddy
+    restart: unless-stopped
+    profiles: ["https"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - tg-remainder
+
+volumes:
+  caddy_data:
+  caddy_config:

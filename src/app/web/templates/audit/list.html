@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Audit Log — TG Reminder{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Audit Log</h1>
+    <p class="page-subtitle">Every login, extension, reversal, settings edit, export, and blocked bot attempt.</p>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <form method="get" action="/audit" class="search-bar">
+    <input type="search" name="action" value="{{ action_filter }}" placeholder="Filter action (e.g. extend, reverse, login)...">
+    <select name="actor_type" class="select-auto">
+      <option value="" {% if not actor_type_filter %}selected{% endif %}>All Actors</option>
+      <option value="web_admin" {% if actor_type_filter == 'web_admin' %}selected{% endif %}>Web Admin</option>
+      <option value="telegram_admin" {% if actor_type_filter == 'telegram_admin' %}selected{% endif %}>Telegram Admin</option>
+      <option value="scheduler" {% if actor_type_filter == 'scheduler' %}selected{% endif %}>Scheduler</option>
+      <option value="system" {% if actor_type_filter == 'system' %}selected{% endif %}>System</option>
+    </select>
+    <button type="submit" class="btn btn-secondary">Filter</button>
+    <a href="/audit" class="btn btn-ghost">Reset</a>
+  </form>
+</div>
+
+<div class="card">
+  {% if logs %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Time (UTC)</th>
+            <th>Actor</th>
+            <th>Action</th>
+            <th>Entity</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in logs %}
+            <tr>
+              <td class="tabular soft">{{ log.created_at.strftime('%d %b %Y %H:%M:%S') }}</td>
+              <td class="soft">{{ log.actor_type }}<div><strong>{{ log.actor_id }}</strong></div></td>
+              <td class="mono">{{ log.action }}</td>
+              <td class="soft">{{ log.entity_type or '—' }}{% if log.entity_id %} #{{ log.entity_id }}{% endif %}</td>
+              <td class="mono soft">{{ log.metadata_json or '—' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">No audit events recorded yet.</div>
+  {% endif %}
+</div>
+{% endblock %}

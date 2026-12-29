@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Payments — TG Reminder{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Payment Ledger</h1>
+    <p class="page-subtitle">Immutable audit ledger of renewals across Telegram bot and Web panel. Completed total shown: <strong class="tabular">{{ completed_total_minor|money(app_settings.default_currency) }}</strong></p>
+  </div>
+  <a href="/export/payments" class="btn btn-secondary">Export CSV</a>
+</div>
+
+<div class="card mb-3">
+  <form method="get" action="/payments" class="search-bar">
+    <select name="source" class="select-auto">
+      <option value="all" {% if source_filter == 'all' %}selected{% endif %}>All Sources</option>
+      <option value="telegram_bot" {% if source_filter == 'telegram_bot' %}selected{% endif %}>Telegram Bot</option>
+      <option value="web_panel" {% if source_filter == 'web_panel' %}selected{% endif %}>Web Panel</option>
+      <option value="import" {% if source_filter == 'import' %}selected{% endif %}>Import</option>
+    </select>
+    <select name="status" class="select-auto">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
+      <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
+      <option value="reversed" {% if status_filter == 'reversed' %}selected{% endif %}>Reversed</option>
+    </select>
+    <input type="date" name="date_from" value="{{ date_from }}" class="input-date-auto">
+    <input type="date" name="date_to" value="{{ date_to }}" class="input-date-auto">
+    <button type="submit" class="btn btn-secondary">Filter</button>
+    <a href="/payments" class="btn btn-ghost">Reset</a>
+  </form>
+</div>
+
+<div class="card">
+  {% if payments %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Date (UTC)</th>
+            <th>Customer / Bot</th>
+            <th>Period Extended</th>
+            <th>Source / Admin</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in payments %}
+            <tr>
+              <td class="tabular soft">{{ p.id }}</td>
+              <td class="tabular soft">{{ p.paid_at.strftime('%d %b %Y %H:%M') }}</td>
+              <td>
+                <a href="/subscriptions/{{ p.subscription_id }}"><strong>{{ p.customer.full_name }}</strong></a>
+                <div class="soft">{{ p.subscription.service_name }}{% if p.reference_note %} · {{ p.reference_note }}{% endif %}</div>
+              </td>
+              <td class="tabular soft">{{ p.previous_expiry_date|datefmt }} → {{ p.new_expiry_date|datefmt }}</td>
+              <td class="soft">{{ p.source }}<div>{{ p.recorded_by_admin }}</div></td>
+              <td class="tabular"><strong>{{ p.amount_minor|money(p.currency) }}</strong></td>
+              <td>
+                {% if p.status == 'reversed' %}
+                  <span class="badge badge-red">Reversed</span>
+                {% else %}
+                  <span class="badge badge-green">Completed</span>
+                {% endif %}
+              </td>
+              <td class="text-right">
+                {% if p.status == 'completed' and p.extend_base_mode != 'manual_start' %}
+                  <form method="post" action="/payments/{{ p.id }}/reverse" data-confirm="Reverse payment #{{ p.id }}?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="redirect_to" value="/payments">
+                    <button type="submit" class="btn btn-sm btn-danger">Reverse</button>
+                  </form>
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">No payments match your filter.</div>
+  {% endif %}
+</div>
+{% endblock %}

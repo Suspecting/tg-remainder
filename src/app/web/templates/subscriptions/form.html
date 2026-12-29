@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit Subscription' if sub else 'New Subscription' }} — TG Reminder{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ 'Edit Subscription #' ~ sub.id if sub else 'New Subscription' }}</h1>
+    <p class="page-subtitle">Leave Expiry Date empty when creating to compute it accurately from Plan + Start Date.</p>
+  </div>
+  <a href="{{ '/subscriptions/' ~ sub.id if sub else '/subscriptions' }}" class="btn btn-secondary">Back</a>
+</div>
+
+<div class="card card-narrow">
+  {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+  <form method="post" action="{{ '/subscriptions/' ~ sub.id ~ '/edit' if sub else '/subscriptions/new' }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if sub %}
+      <input type="hidden" name="expected_version" value="{{ sub.version }}">
+    {% endif %}
+    <div class="form-grid">
+      <div class="form-group span-2">
+        <label for="customer_id">Customer *</label>
+        {% if sub %}
+          <input type="text" value="{{ sub.customer.full_name }}" disabled>
+        {% else %}
+          <select id="customer_id" name="customer_id" required>
+            <option value="">— Select customer —</option>
+            {% for c in customers %}
+              <option value="{{ c.id }}"
+                {% if (form_data.customer_id and form_data.customer_id|int == c.id) or (not form_data and selected_customer_id == c.id) %}selected{% endif %}>
+                {{ c.full_name }}{% if c.telegram_username %} (@{{ c.telegram_username }}){% elif c.phone %} ({{ c.phone|phonefmt }}){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        {% endif %}
+      </div>
+
+      <div class="form-group span-2">
+        <label for="service_name">Bot / Service Name *</label>
+        <input id="service_name" type="text" name="service_name" placeholder="e.g. Trading Signal Bot" required
+               value="{{ form_data.service_name if form_data else (sub.service_name if sub else '') }}">
+      </div>
+
+      <div class="form-group">
+        <label for="plan_id">Subscription Plan</label>
+        <select id="plan_id" name="plan_id">
+          <option value="">Custom / Manual</option>
+          {% for p in plans %}
+            <option value="{{ p.id }}"
+              {% if (form_data.plan_id and form_data.plan_id == (p.id|string)) or (not form_data and sub and sub.plan_id == p.id) %}selected{% endif %}>
+              {{ p.name }}{% if p.default_amount_minor > 0 %} — {{ p.default_amount_minor|money(p.currency) }}{% endif %}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="amount">Amount ({{ app_settings.default_currency }})</label>
+        <input id="amount" type="text" name="amount" placeholder="Plan default if blank"
+               value="{{ form_data.amount if form_data else (sub.amount_minor|money_input if sub else '') }}">
+      </div>
+
+      <div class="form-group">
+        <label for="start_date">Start Date *</label>
+        <input id="start_date" type="date" name="start_date" required
+               value="{{ form_data.start_date if form_data else (sub.start_date.isoformat() if sub else default_start_date) }}">
+      </div>
+
+      <div class="form-group">
+        <label for="expiry_date">Expiry Date {% if not sub %}(optional){% else %}*{% endif %}</label>
+        <input id="expiry_date" type="date" name="expiry_date" {% if sub %}required{% endif %}
+               value="{{ form_data.expiry_date if form_data else (sub.expiry_date.isoformat() if sub else '') }}">
+      </div>
+
+      <div class="form-group">
+        <label for="currency">Currency</label>
+        <input id="currency" type="text" name="currency" maxlength="8"
+               value="{{ form_data.currency if form_data else (sub.currency if sub else app_settings.default_currency) }}">
+      </div>
+
+      {% if not sub %}
+      <div class="form-group">
+        <label for="payment_method">Initial Payment Method</label>
+        <select id="payment_method" name="payment_method">
+          <option value="upi">UPI</option>
+          <option value="bank">Bank Transfer</option>
+          <option value="cash">Cash</option>
+          <option value="telegram">Telegram</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      {% endif %}
+
+      <div class="form-group span-2">
+        <label for="notes">Notes</label>
+        <textarea id="notes" name="notes">{{ form_data.notes if form_data else (sub.notes or '' if sub else '') }}</textarea>
+      </div>
+
+      <div class="form-group span-2">
+        <label class="checkbox-row">
+          <input type="checkbox" name="suppress_reminders" value="true"
+                 {% if (form_data and form_data.suppress_reminders) or (sub and sub.suppress_reminders) %}checked{% endif %}>
+          Suppress automated Telegram reminders for this subscription
+        </label>
+      </div>
+
+      {% if not sub %}
+      <div class="form-group span-2">
+        <label class="checkbox-row">
+          <input type="checkbox" name="record_initial_payment" value="true"
+                 {% if form_data and form_data.record_initial_payment %}checked{% endif %}>
+          Also record this amount as an initial completed payment in Ledger
+        </label>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="actions-row mt-2">
+      <button type="submit" class="btn btn-primary">{{ 'Save Changes' if sub else 'Create Subscription' }}</button>
+      <a href="{{ '/subscriptions/' ~ sub.id if sub else '/subscriptions' }}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

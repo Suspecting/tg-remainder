@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Sign In — TG Reminder</title>
+  <link rel="stylesheet" href="/static/css/app.css?v=2">
+</head>
+<body>
+<div class="login-shell">
+  <div class="card login-card">
+    <div class="brand brand-dark">
+      <div class="brand-mark">T</div>
+      <span>TG Reminder</span>
+    </div>
+    <p class="soft mb-3">Sign in to the admin console.</p>
+    {% if error %}
+      <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+    <form method="post" action="/login">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <div class="form-group">
+        <label for="username">Username</label>
+        <input id="username" type="text" name="username" value="{{ username }}" autocomplete="username" required autofocus>
+      </div>
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input id="password" type="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary full-w mt-2">Sign In</button>
+    </form>
+  </div>
+</div>
+<script src="/static/js/app.js"></script>
+</body>
+</html>

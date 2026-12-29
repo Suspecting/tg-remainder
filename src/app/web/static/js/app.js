@@ -1,0 +1,177 @@
+// TG Reminder progressive enhancement (zero external CDN, strict CSP compatible)
+(function () {
+  "use strict";
+
+  function showToast(msg) {
+    var existing = document.getElementById("tg-toast");
+    if (existing) existing.remove();
+    var el = document.createElement("div");
+    el.id = "tg-toast";
+    el.className = "toast";
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(function () {
+      if (el.parentNode) el.remove();
+    }, 2400);
+  }
+
+  function getCsrfToken() {
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? meta.getAttribute("content") : "";
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.className = "sr-only-copy";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      showToast("Message copied!");
+    } catch (_e) {
+      showToast("Copy failed — select manually.");
+    }
+    document.body.removeChild(ta);
+  }
+
+  // Copy reminder message buttons
+  document.addEventListener("click", function (ev) {
+    var btn = ev.target.closest("[data-copy-target], [data-copy-text]");
+    if (!btn) return;
+    var text = btn.getAttribute("data-copy-text");
+    if (!text) {
+      var targetId = btn.getAttribute("data-copy-target");
+      var targetEl = targetId ? document.getElementById(targetId) : null;
+      text = targetEl ? targetEl.textContent : "";
+    }
+    if (!text) return;
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(
+        function () { showToast("Message copied!"); },
+        function () { fallbackCopy(text); }
+      );
+    } else {
+      fallbackCopy(text);
+    }
+  });
+
+  // Mobile sidebar drawer
+  var menuBtn = document.getElementById("menu-toggle");
+  var sidebar = document.getElementById("app-sidebar");
+  var backdrop = document.getElementById("sidebar-backdrop");
+  if (menuBtn && sidebar && backdrop) {
+    menuBtn.addEventListener("click", function () {
+      sidebar.classList.toggle("open");
+      backdrop.classList.toggle("open");
+    });
+    backdrop.addEventListener("click", function () {
+      sidebar.classList.remove("open");
+      backdrop.classList.remove("open");
+    });
+  }
+
+  // Confirm guard on destructive/reversal forms
+  document.addEventListener("submit", function (ev) {
+    var form = ev.target;
+    var confirmMsg = form.getAttribute("data-confirm");
+    if (confirmMsg && !window.confirm(confirmMsg)) {
+      ev.preventDefault();
+      return;
+    }
+    var submitBtns = form.querySelectorAll('button[type="submit"]');
+    submitBtns.forEach(function (b) {
+      if (!b.hasAttribute("data-no-disable")) {
+        b.disabled = true;
+      }
+    });
+  });
+
+  // Live extension preview on subscription detail page
+  var extForm = document.getElementById("extend-form");
+  var extPreview = document.getElementById("extend-preview");
+  if (extForm && extPreview) {
+    var updatePreview = function () {
+      var subId = extForm.getAttribute("data-sub-id");
+      var planId = (extForm.querySelector('[name="plan_id"]') || {}).value || "";
+      var customMonths = (extForm.querySelector('[name="custom_months"]') || {}).value || "0";
+      var customDays = (extForm.querySelector('[name="custom_days"]') || {}).value || "0";
+      var amount = (extForm.querySelector('[name="amount"]') || {}).value || "";
+      var baseRadio = extForm.querySelector('[name="base_mode"]:checked');
+      var baseMode = baseRadio ? baseRadio.value : "today";
+
+      var params = new URLSearchParams({
+        sub_id: subId,
+        plan_id: planId,
+        custom_months: customMonths,
+        custom_days: customDays,
+        amount: amount,
+        base_mode: baseMode,
+      });
+      fetch("/subscriptions/preview-extend?" + params.toString(), {
+        headers: { Accept: "application/json" },
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data.ok) {
+            extPreview.textContent = data.error || "Select a plan or enter custom duration.";
+            return;
+          }
+          extPreview.textContent =
+            "Preview: " + data.current_expiry + " -> " + data.new_expiry +
+            "  |  " + data.plan_name + "  |  Amount: " + data.amount_formatted +
+            "  (from " + data.base_date + ")";
+        })
+        .catch(function () {});
+    };
+
+    extForm.addEventListener("change", updatePreview);
+    extForm.addEventListener("input", updatePreview);
+    updatePreview();
+  }
+
+  // Live template preview + preset buttons on /settings
+  var tplTextarea = document.getElementById("reminder_template");
+  var tplPreviewBox = document.getElementById("template-live-preview");
+  var paymentInput = document.getElementById("payment_info");
+  var previewBtn = document.getElementById("btn-preview-template");
+
+  function runTemplatePreview() {
+    if (!tplTextarea || !tplPreviewBox) return;
+    var fd = new FormData();
+    fd.append("csrf_token", getCsrfToken());
+    fd.append("reminder_template", tplTextarea.value);
+    fd.append("payment_info", paymentInput ? paymentInput.value : "");
+    fetch("/settings/template-preview", {
+      method: "POST",
+      headers: { "X-CSRF-Token": getCsrfToken() },
+      body: fd,
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.ok) {
+          tplPreviewBox.textContent = data.rendered;
+          tplPreviewBox.classList.remove("alert-error");
+        } else {
+          tplPreviewBox.textContent = "Error: " + (data.error || "Invalid template");
+          tplPreviewBox.classList.add("alert-error");
+        }
+      })
+      .catch(function () {});
+  }
+
+  if (previewBtn) {
+    previewBtn.addEventListener("click", runTemplatePreview);
+  }
+  document.addEventListener("click", function (ev) {
+    var presetBtn = ev.target.closest("[data-template-preset]");
+    if (!presetBtn || !tplTextarea) return;
+    var srcId = presetBtn.getAttribute("data-template-preset");
+    var srcEl = srcId ? document.getElementById(srcId) : null;
+    if (srcEl) {
+      tplTextarea.value = srcEl.textContent;
+      runTemplatePreview();
+    }
+  });
+})();

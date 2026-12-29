@@ -1,0 +1,223 @@
+"""End-to-end Web Dashboard integration tests: auth, CSRF, XSS, CRUD, extend, undo, webhook."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from tests.fakes import FakeClock, FakeTelegramSender
+
+from app.config import Settings
+from app.db.base import Base
+from app.db.models import Customer, Payment, Subscription
+from app.db.session import create_engine_and_factory
+from app.main import create_app
+from app.services.auth_service import hash_password
+from app.services.plan_service import ensure_default_plans
+from app.services.settings_service import ensure_default_settings
+
+
+def _extract_csrf(html_text: str) -> str:
+    match = re.search(r'<meta name="csrf-token" content="([^"]+)"', html_text)
+    assert match is not None, "Missing CSRF meta tag"
+    return match.group(1)
+
+
+async def _seed_admin_sync(db_url: str) -> None:
+    from app.db.models import AdminUser
+
+    engine, factory = create_engine_and_factory(db_url)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    async with factory() as session:
+        await ensure_default_plans(session)
+        await ensure_default_settings(session)
+        session.add(
+            AdminUser(
+                username="owner",
+                password_hash=hash_password("SuperSecret123!"),
+                display_name="Owner Admin",
+                is_active=True,
+            )
+        )
+        await session.commit()
+    await engine.dispose()
+
+
+async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> None:
+    db_file = tmp_path / "web_test.db"
+    db_url = f"sqlite+aiosqlite:///{db_file}"
+    await _seed_admin_sync(db_url)
+
+    settings = Settings(
+        app_env="test",
+        secret_key="test-secret-key-at-least-32-chars-long!",
+        database_url=db_url,
+        telegram_enabled=False,
+        scheduler_enabled=False,
+        admin_telegram_ids="1001",
+    )
+    sender = FakeTelegramSender()
+    clock = FakeClock.at_local(2026, 12, 29, 9, 0)
+    app = create_app(
+        settings=settings,
+        clock=clock,
+        telegram_sender=sender,
+        auto_create_tables=False,
+    )
+
+    with TestClient(app, follow_redirects=False) as client:
+        # 1. Health check
+        assert client.get("/healthz").json() == {"status": "ok"}
+        assert client.get("/readyz").status_code == 200
+
+        # 2. Protected route redirects to /login when unauthenticated
+        r_unauth = client.get("/")
+        assert r_unauth.status_code == 303
+        assert r_unauth.headers["location"].startswith("/login")
+
+        # 3. Webhook returns 404 when disabled
+        assert client.post("/telegram/webhook/anything", json={}).status_code == 404
+
+        # 4. Login page sets CSRF cookie + rejects missing CSRF on POST
+        r_login = client.get("/login")
+        assert r_login.status_code == 200
+        assert "Content-Security-Policy" in r_login.headers
+        csrf = _extract_csrf(r_login.text)
+        assert (
+            client.post("/login", data={"username": "owner", "password": "wrong"}).status_code
+            == 403
+        )
+
+        # 5. Wrong password returns 401
+        r_bad = client.post(
+            "/login",
+            data={"username": "owner", "password": "wrong", "csrf_token": csrf},
+        )
+        assert r_bad.status_code == 401
+
+        # 6. Correct login redirects to /
+        r_ok = client.post(
+            "/login",
+            data={"username": "owner", "password": "SuperSecret123!", "csrf_token": csrf},
+        )
+        assert r_ok.status_code == 303
+        assert r_ok.headers["location"] == "/"
+
+        # 7. Dashboard loads cleanly
+        r_dash = client.get("/")
+        assert r_dash.status_code == 200
+        assert "Overview" in r_dash.text
+
+        # 8. Create customer containing XSS payload — MUST be escaped in HTML
+        r_cust = client.post(
+            "/customers/new",
+            data={
+                "csrf_token": csrf,
+                "full_name": "Rahul <script>alert(1)</script>",
+                "phone": "9876543210",
+                "telegram_username": "@rahul_web",
+                "notes": "<b>VIP</b>",
+            },
+        )
+        assert r_cust.status_code == 303
+        cust_url = r_cust.headers["location"]
+        r_cust_page = client.get(cust_url)
+        assert r_cust_page.status_code == 200
+        assert "<script>alert(1)</script>" not in r_cust_page.text
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in r_cust_page.text
+
+        # 9. Create subscription expiring in 3 days (2027-01-01)
+        r_sub = client.post(
+            "/subscriptions/new",
+            data={
+                "csrf_token": csrf,
+                "customer_id": cust_url.rsplit("/", 1)[1],
+                "service_name": "Trading Bot",
+                "plan_id": "1",
+                "start_date": "2026-12-01",
+                "expiry_date": "2027-01-01",
+                "amount": "499",
+            },
+        )
+        assert r_sub.status_code == 303
+        sub_url = r_sub.headers["location"]
+        sub_id = int(sub_url.rsplit("/", 1)[1])
+
+        # 10. Live extend preview endpoint
+        r_prev = client.get(f"/subscriptions/preview-extend?sub_id={sub_id}&plan_id=1")
+        assert r_prev.status_code == 200
+        assert r_prev.json()["new_expiry"] == "01 Feb 2027"
+
+        # 11. Extend subscription via Web + verify double-submit idempotency
+        r_ext = client.post(
+            f"/subscriptions/{sub_id}/extend",
+            data={
+                "csrf_token": csrf,
+                "expected_version": "1",
+                "plan_id": "1",
+                "amount": "499",
+                "idempotency_key": "web_once_1",
+            },
+        )
+        assert r_ext.status_code == 303
+        # Replay exact same idempotency_key -> does NOT create a second payment
+        r_ext_dup = client.post(
+            f"/subscriptions/{sub_id}/extend",
+            data={
+                "csrf_token": csrf,
+                "expected_version": "1",
+                "plan_id": "1",
+                "amount": "499",
+                "idempotency_key": "web_once_1",
+            },
+        )
+        assert r_ext_dup.status_code == 303
+
+        # 12. Send manual Telegram card through injected FakeTelegramSender
+        r_send = client.post(
+            f"/subscriptions/{sub_id}/send-reminder",
+            data={"csrf_token": csrf},
+        )
+        assert r_send.status_code == 303
+        assert len(sender.messages) == 1
+        assert "<pre>" in sender.messages[0].html_text
+
+        # 13. All main pages render 200 OK
+        for path in [
+            "/customers",
+            "/subscriptions",
+            "/plans",
+            "/payments",
+            "/notifications",
+            "/settings",
+            "/imports",
+            "/audit",
+            "/export/customers",
+            "/export/subscriptions",
+            "/export/payments",
+            "/imports/template",
+        ]:
+            resp = client.get(path)
+            assert resp.status_code == 200, f"{path} returned {resp.status_code}"
+
+        # 14. Template preview endpoint validates unknown placeholders
+        r_bad_tpl = client.post(
+            "/settings/template-preview",
+            data={"csrf_token": csrf, "reminder_template": "Bad {nope}"},
+        )
+        assert r_bad_tpl.status_code == 400
+
+        # 15. Logout destroys session
+        assert client.post("/logout", data={"csrf_token": csrf}).status_code == 303
+        assert client.get("/").status_code == 303
+
+    # Verify final DB state directly
+    engine, factory = create_engine_and_factory(db_url)
+    async with factory() as session:
+        assert len((await session.scalars(select(Customer))).all()) == 1
+        assert len((await session.scalars(select(Subscription))).all()) == 1
+        assert len((await session.scalars(select(Payment))).all()) == 1
+    await engine.dispose()

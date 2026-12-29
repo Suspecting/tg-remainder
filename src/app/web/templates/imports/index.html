@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Import & Export — TG Reminder{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Import &amp; Export (CSV)</h1>
+    <p class="page-subtitle">Bulk import runs a dry-run validation preview first — nothing touches the database until you confirm.</p>
+  </div>
+  <div class="actions-row">
+    <a href="/imports/template" class="btn btn-secondary">Download CSV Template</a>
+    <a href="/export/customers" class="btn btn-secondary">Export Customers</a>
+    <a href="/export/subscriptions" class="btn btn-secondary">Export Subscriptions</a>
+    <a href="/export/payments" class="btn btn-secondary">Export Payments</a>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <h2 class="card-title">Step 1: Upload CSV for Dry-Run Preview</h2>
+  {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+  <form method="post" action="/imports/preview" enctype="multipart/form-data" class="search-bar">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="file" name="csv_file" accept=".csv,text/csv" required class="input-file-auto">
+    <button type="submit" class="btn btn-primary">Validate &amp; Preview</button>
+  </form>
+</div>
+
+{% if preview %}
+  <div class="card">
+    <div class="card-head">
+      <h2 class="card-title no-margin">
+        Step 2: Preview Results ({{ preview.valid_rows|length }} valid, {{ preview.errors|length }} error(s))
+      </h2>
+      {% if import_token %}
+        <form method="post" action="/imports/commit" data-confirm="Commit {{ preview.valid_rows|length }} valid subscription row(s) into the database?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="import_token" value="{{ import_token }}">
+          <button type="submit" class="btn btn-primary">Confirm Import ({{ preview.valid_rows|length }})</button>
+        </form>
+      {% endif %}
+    </div>
+
+    {% if preview.errors %}
+      <div class="alert alert-error">
+        <strong>Rows with validation errors (will be skipped):</strong>
+        <ul>
+          {% for err in preview.errors %}
+            <li>Row {{ err.row_number }} ({{ err.full_name or 'unnamed' }}): {{ err.error }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    {% if preview.valid_rows %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Row</th>
+              <th>Customer</th>
+              <th>Contact</th>
+              <th>Service</th>
+              <th>Plan</th>
+              <th>Start → Expiry</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in preview.valid_rows %}
+              <tr>
+                <td class="tabular soft">{{ r.row_number }}</td>
+                <td><strong>{{ r.full_name }}</strong></td>
+                <td class="soft">{{ r.phone|phonefmt }} {% if r.telegram_username %}@{{ r.telegram_username }}{% endif %}</td>
+                <td>{{ r.service_name }}</td>
+                <td>{{ r.plan_code or 'custom' }}</td>
+                <td class="tabular soft">{{ r.start_date|datefmt }} → {{ r.expiry_date|datefmt if r.expiry_date else 'auto' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

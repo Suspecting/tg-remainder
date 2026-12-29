@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Customers — TG Reminder{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Customers</h1>
+    <p class="page-subtitle">Manage subscriber contact details and view all their bots/subscriptions.</p>
+  </div>
+  <div class="actions-row">
+    <a href="/export/customers" class="btn btn-secondary">Export CSV</a>
+    <a href="/customers/new" class="btn btn-primary">+ Add Customer</a>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <form method="get" action="/customers" class="search-bar">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search name, phone, @username, #id...">
+    <label class="checkbox-row">
+      <input type="checkbox" name="archived" value="true" {% if show_archived %}checked{% endif %}>
+      Show archived
+    </label>
+    <button type="submit" class="btn btn-secondary">Search</button>
+    {% if q or show_archived %}
+      <a href="/customers" class="btn btn-ghost">Reset</a>
+    {% endif %}
+  </form>
+</div>
+
+<div class="card">
+  {% if customers %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Name</th>
+            <th>Phone / WhatsApp</th>
+            <th>Telegram</th>
+            <th>Email</th>
+            <th>Subscriptions</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in customers %}
+            <tr>
+              <td class="tabular soft">{{ c.id }}</td>
+              <td>
+                <a href="/customers/{{ c.id }}"><strong>{{ c.full_name }}</strong></a>
+                {% if c.is_archived %}<span class="badge badge-zinc">Archived</span>{% endif %}
+              </td>
+              <td class="tabular">{{ c.whatsapp_number|phonefmt or c.phone|phonefmt or '—' }}</td>
+              <td>{% if c.telegram_username %}@{{ c.telegram_username }}{% else %}—{% endif %}</td>
+              <td>{{ c.email or '—' }}</td>
+              <td class="tabular">{{ c.subscriptions|length }}</td>
+              <td class="text-right">
+                <a href="/customers/{{ c.id }}" class="btn btn-sm btn-secondary">View</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">No customers found. <a href="/customers/new">Add your first customer</a>.</div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Settings — TG Reminder{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Settings &amp; Reminder Template</h1>
+    <p class="page-subtitle">Changes apply immediately and reschedule the daily reminder job automatically.</p>
+  </div>
+</div>
+
+<form method="post" action="/settings">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="grid-even">
+    <section class="card">
+      <h2 class="card-title">Schedule &amp; Reminder Rules</h2>
+      <div class="form-grid">
+        <div class="form-group span-2">
+          <label for="timezone">Timezone (IANA)</label>
+          <input id="timezone" type="text" name="timezone" value="{{ app_settings.timezone }}" required>
+        </div>
+        <div class="form-group">
+          <label for="reminder_hour">Daily Hour (0–23)</label>
+          <input id="reminder_hour" type="number" name="reminder_hour" min="0" max="23" value="{{ app_settings.reminder_hour }}" required>
+        </div>
+        <div class="form-group">
+          <label for="reminder_minute">Daily Minute (0–59)</label>
+          <input id="reminder_minute" type="number" name="reminder_minute" min="0" max="59" value="{{ app_settings.reminder_minute }}" required>
+        </div>
+        <div class="form-group">
+          <label for="expiring_window_days">Reminder Window (days before)</label>
+          <input id="expiring_window_days" type="number" name="expiring_window_days" min="1" max="30" value="{{ app_settings.expiring_window_days }}">
+        </div>
+        <div class="form-group">
+          <label for="digest_threshold">Digest Summary Threshold</label>
+          <input id="digest_threshold" type="number" name="digest_threshold" min="1" max="200" value="{{ app_settings.digest_threshold }}">
+        </div>
+        <div class="form-group">
+          <label for="default_currency">Default Currency</label>
+          <input id="default_currency" type="text" name="default_currency" maxlength="8" value="{{ app_settings.default_currency }}">
+        </div>
+        <div class="form-group">
+          <label for="default_country_code">Default Country Code</label>
+          <input id="default_country_code" type="text" name="default_country_code" maxlength="4" value="{{ app_settings.default_country_code }}">
+        </div>
+        <div class="form-group span-2">
+          <label for="backup_retention_days">Backup Retention (days)</label>
+          <input id="backup_retention_days" type="number" name="backup_retention_days" min="1" max="3650" value="{{ app_settings.backup_retention_days }}">
+        </div>
+      </div>
+
+      <div class="stack mt-2">
+        <label class="checkbox-row">
+          <input type="checkbox" name="remind_3d_enabled" value="true" {% if app_settings.remind_3d_enabled %}checked{% endif %}>
+          Send reminder 3 days before expiry (Primary)
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" name="remind_1d_enabled" value="true" {% if app_settings.remind_1d_enabled %}checked{% endif %}>
+          Also send reminder 1 day before expiry
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" name="remind_0d_enabled" value="true" {% if app_settings.remind_0d_enabled %}checked{% endif %}>
+          Also send reminder on expiry day
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" name="remind_overdue_enabled" value="true" {% if app_settings.remind_overdue_enabled %}checked{% endif %}>
+          Also send one overdue alert after expiry
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" name="preserve_billing_day" value="true" {% if app_settings.preserve_billing_day %}checked{% endif %}>
+          Preserve day-31 billing anchor across short months (optional)
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Payment Details &amp; Copyable Message Template</h2>
+      <div class="form-group">
+        <label for="payment_info">Payment Info (UPI ID / Bank / Link)</label>
+        <input id="payment_info" type="text" name="payment_info" value="{{ app_settings.payment_info }}">
+      </div>
+      <div class="form-group">
+        <div class="card-head">
+          <label for="reminder_template">Customer-Facing Copyable Template</label>
+          <div class="actions-row">
+            <button type="button" class="btn btn-sm btn-secondary" data-template-preset="preset-hinglish">Hinglish Preset</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-template-preset="preset-english">English Preset</button>
+          </div>
+        </div>
+        <textarea id="reminder_template" name="reminder_template" rows="7">{{ app_settings.reminder_template }}</textarea>
+      </div>
+
+      <div class="chip-row mb-2">
+        {% for ph in placeholders %}
+          <span class="chip">{{ ph }}</span>
+        {% endfor %}
+      </div>
+
+      <button type="button" id="btn-preview-template" class="btn btn-sm btn-secondary mb-2">Refresh Live Preview</button>
+      <div id="template-live-preview" class="copy-box">Click "Refresh Live Preview" to test your message template.</div>
+    </section>
+  </div>
+
+  <div class="mt-3">
+    <button type="submit" class="btn btn-primary">Save Settings</button>
+  </div>
+</form>
+
+<pre id="preset-hinglish" class="hidden">{{ preset_hinglish }}</pre>
+<pre id="preset-english" class="hidden">{{ preset_english }}</pre>
+{% endblock %}

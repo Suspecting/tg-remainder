@@ -1,0 +1,45 @@
+# Render Blueprint — single container serving Web Dashboard + API + Telegram Webhook + Scheduler
+databases:
+  - name: tg-remainder-db
+    plan: free
+    databaseName: tg_remainder
+    user: tg_remainder
+
+services:
+  - type: web
+    name: tg-remainder
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tg-remainder-db
+          property: connectionString
+      - key: TELEGRAM_ENABLED
+        value: "true"
+      - key: TELEGRAM_MODE
+        value: webhook
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+      - key: TELEGRAM_WEBHOOK_URL
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ADMIN_TELEGRAM_IDS
+        sync: false
+      - key: SCHEDULER_ENABLED
+        value: "true"
+      - key: DEFAULT_ADMIN_USERNAME
+        value: admin
+      - key: DEFAULT_ADMIN_PASSWORD
+        sync: false
+      - key: LOG_LEVEL
+        value: INFO

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ customer.full_name }} — TG Reminder{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">
+      {{ customer.full_name }}
+      {% if customer.is_archived %}<span class="badge badge-zinc">Archived</span>{% endif %}
+    </h1>
+    <p class="page-subtitle">Customer #{{ customer.id }}</p>
+  </div>
+  <div class="actions-row">
+    <a href="/subscriptions/new?customer_id={{ customer.id }}" class="btn btn-primary">+ Add Subscription</a>
+    <a href="/customers/{{ customer.id }}/edit" class="btn btn-secondary">Edit</a>
+    <form method="post" action="/customers/{{ customer.id }}/archive">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="archived" value="{{ 'false' if customer.is_archived else 'true' }}">
+      <button type="submit" class="btn btn-secondary">{{ 'Restore' if customer.is_archived else 'Archive' }}</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2 class="card-title">Contact Details</h2>
+    <div class="kv-list">
+      <div class="kv-key">Phone</div><div class="tabular">{{ customer.phone|phonefmt or '—' }}</div>
+      <div class="kv-key">WhatsApp</div><div class="tabular">{{ customer.whatsapp_number|phonefmt or '—' }}</div>
+      <div class="kv-key">Telegram</div>
+      <div>
+        {% if customer.telegram_username %}
+          <a href="https://t.me/{{ customer.telegram_username }}" target="_blank" rel="noopener">@{{ customer.telegram_username }}</a>
+        {% else %}—{% endif %}
+      </div>
+      <div class="kv-key">TG User ID</div><div class="tabular">{{ customer.telegram_user_id or '—' }}</div>
+      <div class="kv-key">Email</div><div>{{ customer.email or '—' }}</div>
+      <div class="kv-key">Notes</div><div>{{ customer.notes or '—' }}</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title no-margin">Subscriptions ({{ customer.subscriptions|length }})</h2>
+    </div>
+    {% if customer.subscriptions %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Service / Bot</th>
+              <th>Plan</th>
+              <th>Expiry</th>
+              <th>State</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for sub in customer.subscriptions %}
+              {% set info = state_badge_info(sub.status, sub.expiry_date, today, app_settings.expiring_window_days) %}
+              <tr>
+                <td><a href="/subscriptions/{{ sub.id }}"><strong>{{ sub.service_name }}</strong></a></td>
+                <td>{{ sub.plan.name if sub.plan else 'Custom' }}</td>
+                <td class="tabular">{{ sub.expiry_date|datefmt }}</td>
+                <td><span class="badge {{ info.css }}">{{ info.label }}</span></td>
+                <td class="text-right"><a href="/subscriptions/{{ sub.id }}" class="btn btn-sm btn-secondary">Open</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">No subscriptions yet. <a href="/subscriptions/new?customer_id={{ customer.id }}">Add one</a>.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

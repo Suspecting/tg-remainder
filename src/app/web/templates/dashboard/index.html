@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — TG Reminder{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Overview</h1>
+    <p class="page-subtitle">Renewals, expiring plans, and recent payments.</p>
+  </div>
+  <div class="actions-row">
+    <a href="/customers/new" class="btn btn-secondary">Add Customer</a>
+    <a href="/subscriptions/new" class="btn btn-primary">New Subscription</a>
+  </div>
+</div>
+
+<section class="stat-strip" aria-label="Summary metrics">
+  <div class="stat-cell">
+    <div class="stat-label">Active</div>
+    <div class="stat-value tabular">{{ stats.active_count }}</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-label">Expiring (≤{{ app_settings.expiring_window_days }}d)</div>
+    <div class="stat-value tabular {% if stats.expiring_soon_count > 0 %}stat-warn{% endif %}">{{ stats.expiring_soon_count }}</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-label">Due Today</div>
+    <div class="stat-value tabular {% if stats.due_today_count > 0 %}stat-warn{% endif %}">{{ stats.due_today_count }}</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-label">Expired</div>
+    <div class="stat-value tabular {% if stats.expired_count > 0 %}stat-danger{% endif %}">{{ stats.expired_count }}</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-label">Month Revenue</div>
+    <div class="stat-value tabular">{{ stats.monthly_revenue_minor|money(stats.currency) }}</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-label">Customers</div>
+    <div class="stat-value tabular">{{ stats.total_customers }}</div>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card card-flush">
+    <div class="card-head">
+      <h2 class="card-title no-margin">Urgent Renewals</h2>
+      <a href="/subscriptions?state=urgent" class="btn btn-sm btn-secondary">View All</a>
+    </div>
+    {% if urgent_subs %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>Service</th>
+              <th>Expiry</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th class="text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for sub in urgent_subs %}
+              {% set info = state_badge_info(sub.status, sub.expiry_date, today, app_settings.expiring_window_days) %}
+              <tr>
+                <td>
+                  <a href="/subscriptions/{{ sub.id }}"><strong>{{ sub.customer.full_name }}</strong></a>
+                  {% if sub.customer.telegram_username %}
+                    <div class="soft">@{{ sub.customer.telegram_username }}</div>
+                  {% endif %}
+                </td>
+                <td>{{ sub.service_name }}</td>
+                <td class="tabular">
+                  {{ sub.expiry_date|datefmt }}
+                  <div class="soft">{{ info.days_left|days_label }}</div>
+                </td>
+                <td class="tabular">{{ sub.amount_minor|money(sub.currency) }}</td>
+                <td><span class="badge {{ info.css }}">{{ info.label }}</span></td>
+                <td class="text-right">
+                  <div class="actions-row actions-end">
+                    <button type="button" class="btn btn-sm btn-secondary" data-copy-text="{{ copy_messages[sub.id] }}">Copy</button>
+                    <a href="/subscriptions/{{ sub.id }}" class="btn btn-sm btn-primary">Manage</a>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">No renewals due right now.</div>
+    {% endif %}
+  </section>
+
+  <section class="card card-flush">
+    <div class="card-head">
+      <h2 class="card-title no-margin">Revenue (6 Months)</h2>
+      <a href="/payments" class="btn btn-sm btn-secondary">Ledger</a>
+    </div>
+    <div class="rev-chart-box">
+      <div class="rev-chart">
+        {% for point in revenue_series %}
+          {% set bar_h = ((point.amount_minor / max_revenue_minor) * 76)|round(0)|int %}
+          {% if point.amount_minor > 0 and bar_h < 4 %}{% set bar_h = 4 %}{% endif %}
+          <div class="rev-col">
+            <div class="rev-amt">{{ point.amount_minor|money(stats.currency) }}</div>
+            <svg class="rev-svg" viewBox="0 0 48 92" aria-label="{{ point.label }}">
+              <line class="rev-grid" x1="0" y1="12" x2="48" y2="12"></line>
+              <line class="rev-grid" x1="0" y1="48" x2="48" y2="48"></line>
+              <line class="rev-axis" x1="0" y1="88" x2="48" y2="88"></line>
+              {% if point.amount_minor > 0 %}
+                <rect class="rev-bar" x="10" y="{{ 88 - bar_h }}" width="28" height="{{ bar_h }}" rx="2"></rect>
+              {% else %}
+                <rect class="rev-zero" x="10" y="85" width="28" height="3" rx="1"></rect>
+              {% endif %}
+            </svg>
+            <div class="rev-label">{{ point.label }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="section-divider">
+      <h3 class="card-title no-margin">Recent Payments</h3>
+    </div>
+    {% if recent_payments %}
+      <div class="table-wrap">
+        <table>
+          <tbody>
+            {% for p in recent_payments %}
+              <tr>
+                <td>
+                  <a href="/subscriptions/{{ p.subscription_id }}"><strong>{{ p.customer.full_name }}</strong></a>
+                  <div class="soft">{{ p.subscription.service_name }} · {{ p.source }}</div>
+                </td>
+                <td class="text-right tabular">
+                  <strong>{{ p.amount_minor|money(p.currency) }}</strong>
+                  <div>
+                    {% if p.status == 'reversed' %}
+                      <span class="badge badge-red">Reversed</span>
+                    {% else %}
+                      <span class="badge badge-green">Paid</span>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">No payments recorded yet.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
