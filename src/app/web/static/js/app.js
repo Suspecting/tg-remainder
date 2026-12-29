@@ -59,16 +59,23 @@
 
   // Mobile sidebar drawer
   var menuBtn = document.getElementById("menu-toggle");
+  var closeBtn = document.getElementById("drawer-close");
   var sidebar = document.getElementById("app-sidebar");
   var backdrop = document.getElementById("sidebar-backdrop");
+  function setDrawer(open) {
+    if (!sidebar || !backdrop) return;
+    sidebar.classList.toggle("open", open);
+    backdrop.classList.toggle("open", open);
+    document.body.classList.toggle("drawer-open", open);
+  }
   if (menuBtn && sidebar && backdrop) {
     menuBtn.addEventListener("click", function () {
-      sidebar.classList.toggle("open");
-      backdrop.classList.toggle("open");
+      setDrawer(!sidebar.classList.contains("open"));
     });
-    backdrop.addEventListener("click", function () {
-      sidebar.classList.remove("open");
-      backdrop.classList.remove("open");
+    backdrop.addEventListener("click", function () { setDrawer(false); });
+    if (closeBtn) closeBtn.addEventListener("click", function () { setDrawer(false); });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") setDrawer(false);
     });
   }
 

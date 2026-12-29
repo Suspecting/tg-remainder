@@ -57,7 +57,7 @@
     </form>
   {% endfor %}
   <div class="table-wrap">
-    <table>
+    <table class="responsive-table">
       <thead>
         <tr>
           <th>Code</th>
@@ -72,9 +72,9 @@
       <tbody>
         {% for p in plans %}
           <tr>
-            <td><input form="plan-form-{{ p.id }}" type="text" name="code" value="{{ p.code }}" class="input-compact" required></td>
-            <td><input form="plan-form-{{ p.id }}" type="text" name="name" value="{{ p.name }}" required></td>
-            <td>
+            <td class="cell-full" data-label="Code"><input form="plan-form-{{ p.id }}" type="text" name="code" value="{{ p.code }}" class="input-compact" required></td>
+            <td class="cell-full" data-label="Name"><input form="plan-form-{{ p.id }}" type="text" name="name" value="{{ p.name }}" required></td>
+            <td class="cell-full" data-label="Duration">
               <div class="inline-pair">
                 <input form="plan-form-{{ p.id }}" type="number" name="duration_months" min="0" value="{{ p.duration_months }}" title="Months">
                 <span class="soft">m</span>
@@ -82,9 +82,9 @@
                 <span class="soft">d</span>
               </div>
             </td>
-            <td><input form="plan-form-{{ p.id }}" type="text" name="default_amount" value="{{ p.default_amount_minor|money_input }}" class="input-compact"></td>
-            <td><input form="plan-form-{{ p.id }}" type="number" name="sort_order" value="{{ p.sort_order }}" class="input-xs"></td>
-            <td>
+            <td class="cell-full" data-label="Default Price"><input form="plan-form-{{ p.id }}" type="text" name="default_amount" value="{{ p.default_amount_minor|money_input }}" class="input-compact"></td>
+            <td class="cell-full" data-label="Sort"><input form="plan-form-{{ p.id }}" type="number" name="sort_order" value="{{ p.sort_order }}" class="input-xs"></td>
+            <td class="cell-full" data-label="Flags">
               <label class="checkbox-row">
                 <input form="plan-form-{{ p.id }}" type="checkbox" name="is_active" value="true" {% if p.is_active %}checked{% endif %}> Active
               </label>
@@ -92,8 +92,10 @@
                 <input form="plan-form-{{ p.id }}" type="checkbox" name="show_in_tg_buttons" value="true" {% if p.show_in_tg_buttons %}checked{% endif %}> TG Button
               </label>
             </td>
-            <td class="text-right">
-              <button form="plan-form-{{ p.id }}" type="submit" class="btn btn-sm btn-secondary">Save</button>
+            <td class="text-right cell-actions">
+              <div class="actions-row actions-end">
+                <button form="plan-form-{{ p.id }}" type="submit" class="btn btn-sm btn-primary">Save</button>
+              </div>
             </td>
           </tr>
         {% endfor %}

@@ -35,7 +35,7 @@
 <div class="card">
   {% if payments %}
     <div class="table-wrap">
-      <table>
+      <table class="responsive-table">
         <thead>
           <tr>
             <th>#</th>
@@ -51,29 +51,31 @@
         <tbody>
           {% for p in payments %}
             <tr>
-              <td class="tabular soft">{{ p.id }}</td>
-              <td class="tabular soft">{{ p.paid_at.strftime('%d %b %Y %H:%M') }}</td>
-              <td>
+              <td class="tabular soft" data-label="ID">#{{ p.id }}</td>
+              <td class="tabular soft" data-label="Date">{{ p.paid_at.strftime('%d %b %Y %H:%M') }}</td>
+              <td class="cell-primary">
                 <a href="/subscriptions/{{ p.subscription_id }}"><strong>{{ p.customer.full_name }}</strong></a>
                 <div class="soft">{{ p.subscription.service_name }}{% if p.reference_note %} · {{ p.reference_note }}{% endif %}</div>
               </td>
-              <td class="tabular soft">{{ p.previous_expiry_date|datefmt }} → {{ p.new_expiry_date|datefmt }}</td>
-              <td class="soft">{{ p.source }}<div>{{ p.recorded_by_admin }}</div></td>
-              <td class="tabular"><strong>{{ p.amount_minor|money(p.currency) }}</strong></td>
-              <td>
+              <td class="tabular soft" data-label="Period">{{ p.previous_expiry_date|datefmt }} → {{ p.new_expiry_date|datefmt }}</td>
+              <td class="soft" data-label="Source">{{ p.source }} · {{ p.recorded_by_admin }}</td>
+              <td class="tabular" data-label="Amount"><strong>{{ p.amount_minor|money(p.currency) }}</strong></td>
+              <td data-label="Status">
                 {% if p.status == 'reversed' %}
                   <span class="badge badge-red">Reversed</span>
                 {% else %}
                   <span class="badge badge-green">Completed</span>
                 {% endif %}
               </td>
-              <td class="text-right">
+              <td class="text-right cell-actions">
                 {% if p.status == 'completed' and p.extend_base_mode != 'manual_start' %}
-                  <form method="post" action="/payments/{{ p.id }}/reverse" data-confirm="Reverse payment #{{ p.id }}?">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <input type="hidden" name="redirect_to" value="/payments">
-                    <button type="submit" class="btn btn-sm btn-danger">Reverse</button>
-                  </form>
+                  <div class="actions-row actions-end">
+                    <form method="post" action="/payments/{{ p.id }}/reverse" data-confirm="Reverse payment #{{ p.id }}?">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                      <input type="hidden" name="redirect_to" value="/payments">
+                      <button type="submit" class="btn btn-sm btn-danger">Reverse</button>
+                    </form>
+                  </div>
                 {% else %}—{% endif %}
               </td>
             </tr>

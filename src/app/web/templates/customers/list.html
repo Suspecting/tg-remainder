@@ -30,7 +30,7 @@
 <div class="card">
   {% if customers %}
     <div class="table-wrap">
-      <table>
+      <table class="responsive-table">
         <thead>
           <tr>
             <th>#</th>
@@ -45,17 +45,19 @@
         <tbody>
           {% for c in customers %}
             <tr>
-              <td class="tabular soft">{{ c.id }}</td>
-              <td>
+              <td class="tabular soft" data-label="ID">#{{ c.id }}</td>
+              <td class="cell-primary">
                 <a href="/customers/{{ c.id }}"><strong>{{ c.full_name }}</strong></a>
                 {% if c.is_archived %}<span class="badge badge-zinc">Archived</span>{% endif %}
               </td>
-              <td class="tabular">{{ c.whatsapp_number|phonefmt or c.phone|phonefmt or '—' }}</td>
-              <td>{% if c.telegram_username %}@{{ c.telegram_username }}{% else %}—{% endif %}</td>
-              <td>{{ c.email or '—' }}</td>
-              <td class="tabular">{{ c.subscriptions|length }}</td>
-              <td class="text-right">
-                <a href="/customers/{{ c.id }}" class="btn btn-sm btn-secondary">View</a>
+              <td class="tabular" data-label="Phone">{{ c.whatsapp_number|phonefmt or c.phone|phonefmt or '—' }}</td>
+              <td data-label="Telegram">{% if c.telegram_username %}@{{ c.telegram_username }}{% else %}—{% endif %}</td>
+              <td class="break-anywhere" data-label="Email">{{ c.email or '—' }}</td>
+              <td class="tabular" data-label="Subs">{{ c.subscriptions|length }}</td>
+              <td class="text-right cell-actions">
+                <div class="actions-row actions-end">
+                  <a href="/customers/{{ c.id }}" class="btn btn-sm btn-secondary">View</a>
+                </div>
               </td>
             </tr>
           {% endfor %}

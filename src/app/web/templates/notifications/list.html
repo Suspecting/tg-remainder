@@ -27,7 +27,7 @@
 <div class="card">
   {% if logs %}
     <div class="table-wrap">
-      <table>
+      <table class="responsive-table">
         <thead>
           <tr>
             <th>Created</th>
@@ -42,18 +42,18 @@
         <tbody>
           {% for n in logs %}
             <tr>
-              <td class="tabular soft">{{ n.created_at.strftime('%d %b %Y %H:%M UTC') }}</td>
-              <td>
+              <td class="tabular soft" data-label="Created">{{ n.created_at.strftime('%d %b %Y %H:%M UTC') }}</td>
+              <td class="cell-primary">
                 <a href="/subscriptions/{{ n.subscription_id }}"><strong>{{ n.subscription.customer.full_name }}</strong></a>
                 <div class="soft">{{ n.subscription.service_name }}</div>
               </td>
-              <td class="mono">{{ n.reminder_type }}</td>
-              <td class="tabular">{{ n.target_expiry_date|datefmt }}</td>
-              <td class="tabular soft">{{ n.recipient_chat_id }}</td>
-              <td>
+              <td class="mono" data-label="Stage">{{ n.reminder_type }}</td>
+              <td class="tabular" data-label="Target">{{ n.target_expiry_date|datefmt }}</td>
+              <td class="tabular soft" data-label="Chat ID">{{ n.recipient_chat_id }}</td>
+              <td data-label="Status">
                 <span class="badge {% if n.status == 'sent' %}badge-green{% elif n.status == 'failed' %}badge-red{% else %}badge-slate{% endif %}">{{ n.status }}</span>
               </td>
-              <td class="soft">{{ n.attempts }}{% if n.last_error %} · {{ n.last_error }}{% endif %}</td>
+              <td class="soft break-anywhere" data-label="Attempts">{{ n.attempts }}{% if n.last_error %} · {{ n.last_error }}{% endif %}</td>
             </tr>
           {% endfor %}
         </tbody>

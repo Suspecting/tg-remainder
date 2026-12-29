@@ -5,15 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{% block title %}TG Reminder{% endblock %}</title>
-  <link rel="stylesheet" href="/static/css/app.css?v=3">
+  <link rel="stylesheet" href="/static/css/app.css?v=4">
 </head>
 <body>
 <div class="shell">
   <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
   <aside id="app-sidebar" class="sidebar">
-    <div class="brand">
-      <div class="brand-mark">T</div>
-      <span>TG Reminder</span>
+    <div class="sidebar-top">
+      <div class="brand">
+        <div class="brand-mark">T</div>
+        <span>TG Reminder</span>
+      </div>
+      <button id="drawer-close" type="button" class="drawer-close" aria-label="Close menu">×</button>
     </div>
     <nav class="nav-group">
       <a href="/" class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}">
@@ -70,17 +73,19 @@
   <div class="main-area">
     <header class="topbar">
       <div class="topbar-left">
-        <button id="menu-toggle" type="button" class="menu-btn" aria-label="Menu">☰</button>
-        <span class="soft tabular">{{ today|datefmt }} · {{ app_settings.timezone }}</span>
+        <button id="menu-toggle" type="button" class="menu-btn" aria-label="Open menu">
+          <svg class="menu-icon" viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        </button>
+        <span class="soft tabular topbar-date-tz">{{ today|datefmt }}<span class="topbar-tz"> · {{ app_settings.timezone }}</span></span>
       </div>
       <div class="topbar-right">
-        <span class="status-pill">
+        <span class="status-pill" title="Telegram Bot status">
           <span class="dot {% if bot_running %}dot-on{% else %}dot-off{% endif %}"></span>
-          Bot {{ 'Online' if bot_running else 'Offline' }}
+          Bot<span class="status-detail"> {{ 'Online' if bot_running else 'Offline' }}</span>
         </span>
-        <span class="status-pill">
+        <span class="status-pill" title="Scheduler status">
           <span class="dot {% if scheduler_running %}dot-on{% else %}dot-off{% endif %}"></span>
-          Scheduler {{ 'Running' if scheduler_running else 'Stopped' }}
+          Cron<span class="status-detail"> {{ 'Running' if scheduler_running else 'Stopped' }}</span>
         </span>
       </div>
     </header>

@@ -26,7 +26,7 @@
 <div class="card">
   {% if logs %}
     <div class="table-wrap">
-      <table>
+      <table class="responsive-table">
         <thead>
           <tr>
             <th>Time (UTC)</th>
@@ -39,11 +39,11 @@
         <tbody>
           {% for log in logs %}
             <tr>
-              <td class="tabular soft">{{ log.created_at.strftime('%d %b %Y %H:%M:%S') }}</td>
-              <td class="soft">{{ log.actor_type }}<div><strong>{{ log.actor_id }}</strong></div></td>
-              <td class="mono">{{ log.action }}</td>
-              <td class="soft">{{ log.entity_type or '—' }}{% if log.entity_id %} #{{ log.entity_id }}{% endif %}</td>
-              <td class="mono soft">{{ log.metadata_json or '—' }}</td>
+              <td class="tabular soft" data-label="Time">{{ log.created_at.strftime('%d %b %Y %H:%M:%S') }}</td>
+              <td class="soft" data-label="Actor">{{ log.actor_type }} · <strong>{{ log.actor_id }}</strong></td>
+              <td class="mono cell-primary">{{ log.action }}</td>
+              <td class="soft" data-label="Entity">{{ log.entity_type or '—' }}{% if log.entity_id %} #{{ log.entity_id }}{% endif %}</td>
+              <td class="mono soft break-anywhere" data-label="Details">{{ log.metadata_json or '—' }}</td>
             </tr>
           {% endfor %}
         </tbody>

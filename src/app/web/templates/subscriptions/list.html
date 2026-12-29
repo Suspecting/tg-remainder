@@ -40,7 +40,7 @@
 <div class="card">
   {% if subs %}
     <div class="table-wrap">
-      <table>
+      <table class="responsive-table">
         <thead>
           <tr>
             <th>#</th>
@@ -57,24 +57,25 @@
           {% for sub in subs %}
             {% set info = state_badge_info(sub.status, sub.expiry_date, today, app_settings.expiring_window_days) %}
             <tr>
-              <td class="tabular soft">{{ sub.id }}</td>
-              <td>
+              <td class="tabular soft" data-label="ID">#{{ sub.id }}</td>
+              <td class="cell-primary">
                 <a href="/customers/{{ sub.customer_id }}"><strong>{{ sub.customer.full_name }}</strong></a>
                 <div class="soft">
                   {{ sub.customer.phone|phonefmt }}
                   {% if sub.customer.telegram_username %}@{{ sub.customer.telegram_username }}{% endif %}
                 </div>
               </td>
-              <td>{{ sub.service_name }}</td>
-              <td>{{ sub.plan.name if sub.plan else 'Custom' }}</td>
-              <td class="tabular">{{ sub.amount_minor|money(sub.currency) }}</td>
-              <td class="tabular">
-                {{ sub.expiry_date|datefmt }}
-                <div class="soft">{{ info.days_left|days_label }}</div>
+              <td data-label="Service">{{ sub.service_name }}</td>
+              <td data-label="Plan">{{ sub.plan.name if sub.plan else 'Custom' }}</td>
+              <td class="tabular" data-label="Amount">{{ sub.amount_minor|money(sub.currency) }}</td>
+              <td class="tabular" data-label="Expiry">
+                <span>{{ sub.expiry_date|datefmt }} <span class="soft">({{ info.days_left|days_label }})</span></span>
               </td>
-              <td><span class="badge {{ info.css }}">{{ info.label }}</span></td>
-              <td class="text-right">
-                <a href="/subscriptions/{{ sub.id }}" class="btn btn-sm btn-primary">Manage</a>
+              <td data-label="Status"><span class="badge {{ info.css }}">{{ info.label }}</span></td>
+              <td class="text-right cell-actions">
+                <div class="actions-row actions-end">
+                  <a href="/subscriptions/{{ sub.id }}" class="btn btn-sm btn-primary">Manage</a>
+                </div>
               </td>
             </tr>
           {% endfor %}

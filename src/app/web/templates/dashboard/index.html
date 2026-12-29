@@ -47,7 +47,7 @@
     </div>
     {% if urgent_subs %}
       <div class="table-wrap">
-        <table>
+        <table class="responsive-table">
           <thead>
             <tr>
               <th>Customer</th>
@@ -62,20 +62,19 @@
             {% for sub in urgent_subs %}
               {% set info = state_badge_info(sub.status, sub.expiry_date, today, app_settings.expiring_window_days) %}
               <tr>
-                <td>
+                <td class="cell-primary">
                   <a href="/subscriptions/{{ sub.id }}"><strong>{{ sub.customer.full_name }}</strong></a>
                   {% if sub.customer.telegram_username %}
                     <div class="soft">@{{ sub.customer.telegram_username }}</div>
                   {% endif %}
                 </td>
-                <td>{{ sub.service_name }}</td>
-                <td class="tabular">
-                  {{ sub.expiry_date|datefmt }}
-                  <div class="soft">{{ info.days_left|days_label }}</div>
+                <td data-label="Service">{{ sub.service_name }}</td>
+                <td class="tabular" data-label="Expiry">
+                  <span>{{ sub.expiry_date|datefmt }} <span class="soft">({{ info.days_left|days_label }})</span></span>
                 </td>
-                <td class="tabular">{{ sub.amount_minor|money(sub.currency) }}</td>
-                <td><span class="badge {{ info.css }}">{{ info.label }}</span></td>
-                <td class="text-right">
+                <td class="tabular" data-label="Amount">{{ sub.amount_minor|money(sub.currency) }}</td>
+                <td data-label="Status"><span class="badge {{ info.css }}">{{ info.label }}</span></td>
+                <td class="text-right cell-actions">
                   <div class="actions-row actions-end">
                     <button type="button" class="btn btn-sm btn-secondary" data-copy-text="{{ copy_messages[sub.id] }}">Copy</button>
                     <a href="/subscriptions/{{ sub.id }}" class="btn btn-sm btn-primary">Manage</a>
