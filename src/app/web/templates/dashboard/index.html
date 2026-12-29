@@ -150,4 +150,78 @@
     {% endif %}
   </section>
 </div>
+
+<section class="mt-4">
+  <div class="card-head">
+    <h2 class="card-title no-margin">Bots by Plan</h2>
+    <span class="soft">Click any plan to view all subscriptions lined up by renew date.</span>
+  </div>
+  <div class="plan-accordion-list">
+    {% for group in plan_groups %}
+      <details class="plan-accordion">
+        <summary class="plan-summary">
+          <span class="plan-summary-left">
+            <svg class="plan-chevron" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+            <span class="plan-name">{{ group.label }}</span>
+          </span>
+          <span class="plan-summary-right">
+            {% if group.urgent_count > 0 %}
+              <span class="badge badge-amber">{{ group.urgent_count }} due</span>
+            {% endif %}
+            <span class="badge badge-slate tabular">{{ group.total_count }}</span>
+          </span>
+        </summary>
+        <div class="plan-body">
+          {% if group.rows %}
+            <div class="table-wrap">
+              <table class="responsive-table">
+                <thead>
+                  <tr>
+                    <th>NO.</th>
+                    <th>CUSTOMER NAME</th>
+                    <th>CONTACT APP</th>
+                    <th>BOT TAG</th>
+                    <th>ACCOUNT NAME</th>
+                    <th>RENEW DATE</th>
+                    <th>PRICE ₹</th>
+                    <th>PRICE $</th>
+                    <th>STATUS</th>
+                    <th class="text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for r in group.rows %}
+                    {% set info = state_badge_info(r.sub.status, r.sub.expiry_date, today, app_settings.expiring_window_days) %}
+                    <tr>
+                      <td class="tabular soft" data-label="NO.">{{ r.no }}</td>
+                      <td class="cell-primary">
+                        <a href="/subscriptions/{{ r.sub.id }}"><strong>{{ r.customer_name }}</strong></a>
+                      </td>
+                      <td data-label="Contact App">{{ r.contact_app }}</td>
+                      <td data-label="Bot Tag">{{ r.bot_tag }}</td>
+                      <td class="break-anywhere" data-label="Account">{{ r.account_name }}</td>
+                      <td class="tabular" data-label="Renew Date">
+                        <span>{{ r.renew_date }} <span class="soft">({{ r.days_left }})</span></span>
+                      </td>
+                      <td class="tabular" data-label="Price ₹">{{ r.price_inr or '—' }}</td>
+                      <td class="tabular" data-label="Price $">{{ r.price_usd or '—' }}</td>
+                      <td data-label="Status"><span class="badge {{ info.css }}">{{ info.label }}</span></td>
+                      <td class="text-right cell-actions">
+                        <div class="actions-row actions-end">
+                          <a href="/subscriptions/{{ r.sub.id }}" class="btn btn-sm btn-secondary">Manage</a>
+                        </div>
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="empty-state">No bots in {{ group.label }} yet.</div>
+          {% endif %}
+        </div>
+      </details>
+    {% endfor %}
+  </div>
+</section>
 {% endblock %}

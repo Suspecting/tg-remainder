@@ -581,6 +581,49 @@ textarea { resize: vertical; min-height: 82px; }
 
 .empty-state { text-align: center; padding: 22px 16px; color: var(--text-soft); font-size: 12.5px; }
 
+/* Collapsible Plan Sections on Dashboard */
+.plan-accordion-list { display: flex; flex-direction: column; gap: 8px; }
+.plan-accordion {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.plan-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  cursor: pointer;
+  user-select: none;
+  background: var(--surface);
+  transition: background 0.1s;
+}
+.plan-summary::-webkit-details-marker { display: none; }
+.plan-summary:hover { background: var(--bg); }
+.plan-accordion[open] > .plan-summary {
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.plan-summary-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.plan-summary-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.plan-name { font-size: 13px; font-weight: 650; letter-spacing: 0.02em; color: var(--text); }
+.plan-chevron {
+  width: 15px;
+  height: 15px;
+  stroke: var(--text-soft);
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+  transition: transform 0.14s ease;
+}
+.plan-accordion[open] .plan-chevron { transform: rotate(90deg); stroke: var(--text); }
+.plan-body { background: var(--surface); }
+
 .sidebar-backdrop { display: none; }
 
 /* Tablet & Small Laptop */

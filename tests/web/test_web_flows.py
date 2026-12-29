@@ -106,10 +106,12 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
         assert r_ok.status_code == 303
         assert r_ok.headers["location"] == "/"
 
-        # 7. Dashboard loads cleanly
+        # 7. Dashboard loads cleanly with collapsible plan sections
         r_dash = client.get("/")
         assert r_dash.status_code == 200
         assert "Overview" in r_dash.text
+        for plan_label in ("1 MONTH BOTS", "3 MONTHS BOTS", "6 MONTHS BOTS", "1 YEAR BOTS"):
+            assert plan_label in r_dash.text
 
         # 8. Minimal unified form creates customer + subscription #1 (XSS MUST be escaped)
         assert client.get("/customers/new").status_code == 303

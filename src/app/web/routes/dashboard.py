@@ -10,6 +10,7 @@ from app.db.models import AdminUser
 from app.domain.dates import compute_days_left
 from app.domain.phone import format_phone_display
 from app.services.dashboard_service import get_dashboard_context
+from app.services.export_service import subscription_export_sheet_row
 from app.services.plan_service import list_plans
 from app.services.settings_service import load_settings
 from app.services.template_service import build_template_context, render_copyable_message
@@ -55,6 +56,21 @@ async def dashboard_home(
 
     dash["copy_messages"] = copy_messages
     dash["plans"] = plans
+
+    # Pre-format spreadsheet-aligned rows for each collapsible plan section.
+    for group in dash["plan_groups"]:
+        formatted_rows = []
+        for idx, sub in enumerate(group["subs"], start=1):
+            row = subscription_export_sheet_row(
+                sub,
+                row_no=idx,
+                today=today,
+                expiring_window_days=app_settings.expiring_window_days,
+            )
+            row["sub"] = sub
+            formatted_rows.append(row)
+        group["rows"] = formatted_rows
+
     return await render_page(
         request,
         "dashboard/index.html",

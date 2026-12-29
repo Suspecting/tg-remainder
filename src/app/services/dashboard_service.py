@@ -9,9 +9,11 @@ from sqlalchemy import asc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.db.models import Customer, Payment, Subscription
+from app.db.models import Customer, Payment, Plan, Subscription
 from app.domain.enums import SubscriptionStatus
+from app.services.export_service import resolve_plan_group_label
 from app.services.payment_service import list_payments, monthly_revenue_minor, revenue_last_n_months
+from app.services.plan_service import list_plans
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,10 +148,65 @@ async def get_dashboard_context(
     recent_payments: list[Payment] = await list_payments(session, limit=10)
     revenue_series = await revenue_last_n_months(session, today=today, months=6, tz_name=tz_name)
     max_rev = max((int(item["amount_minor"]) for item in revenue_series), default=0)
+
+    # Group all subscriptions by plan in sort_order for collapsible dashboard sections.
+    all_plans: list[Plan] = await list_plans(session, active_only=True)
+    all_subs = list(
+        (
+            await session.scalars(
+                select(Subscription)
+                .options(selectinload(Subscription.customer), selectinload(Subscription.plan))
+                .order_by(asc(Subscription.expiry_date), asc(Subscription.id))
+            )
+        ).all()
+    )
+    grouped_map: dict[int | None, list[Subscription]] = {}
+    for s in all_subs:
+        grouped_map.setdefault(s.plan_id, []).append(s)
+
+    plan_groups: list[dict[str, object]] = []
+    for p in all_plans:
+        p_subs = grouped_map.pop(p.id, [])
+        urgent_c = sum(
+            1
+            for s in p_subs
+            if s.status == SubscriptionStatus.ACTIVE and s.expiry_date <= window_end
+        )
+        plan_groups.append(
+            {
+                "plan_id": p.id,
+                "label": resolve_plan_group_label(p.name),
+                "total_count": len(p_subs),
+                "urgent_count": urgent_c,
+                "subs": p_subs,
+            }
+        )
+    # Include any custom or archived-plan subscriptions so nothing is hidden.
+    leftover: list[Subscription] = []
+    for rem_list in grouped_map.values():
+        leftover.extend(rem_list)
+    if leftover:
+        leftover.sort(key=lambda s: (s.expiry_date, s.id))
+        urgent_c = sum(
+            1
+            for s in leftover
+            if s.status == SubscriptionStatus.ACTIVE and s.expiry_date <= window_end
+        )
+        plan_groups.append(
+            {
+                "plan_id": None,
+                "label": "CUSTOM BOTS",
+                "total_count": len(leftover),
+                "urgent_count": urgent_c,
+                "subs": leftover,
+            }
+        )
+
     return {
         "stats": stats,
         "urgent_subs": urgent_subs,
         "recent_payments": recent_payments,
         "revenue_series": revenue_series,
         "max_revenue_minor": max_rev or 1,
+        "plan_groups": plan_groups,
     }
