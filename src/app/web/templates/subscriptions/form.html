@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Edit Subscription' if sub else 'Add Customer & Subscription' }} — TG Reminder{% endblock %}
+{% block title %}{{ 'Edit Subscription' if sub else 'Add Subscription' }} — TG Reminder{% endblock %}
 {% block content %}
 <div class="page-header">
   <div>
-    <h1 class="page-title">{{ 'Edit Subscription #' ~ sub.id if sub else 'Add Customer & Subscription' }}</h1>
+    <h1 class="page-title">{{ 'Edit Subscription #' ~ sub.id if sub else 'Add Subscription' }}</h1>
     <p class="page-subtitle">
       {% if sub %}
-        Update service details, pricing, and expiry date.
+        Update bot renewal details.
       {% else %}
-        Enter customer and subscription details in one form. Typing an existing customer name attaches the new service to their profile automatically.
+        Same customer name adds this bot under their existing profile automatically.
       {% endif %}
     </p>
   </div>
@@ -25,167 +25,88 @@
       <input type="hidden" name="expected_version" value="{{ sub.version }}">
     {% endif %}
 
-    <h2 class="card-title">Customer Details</h2>
-    {% if sub %}
-      <div class="form-group">
-        <label>Customer</label>
-        <input type="text" value="{{ sub.customer.full_name }}" disabled>
-      </div>
-    {% else %}
+    {% if not sub %}
       <div id="customer-match-banner" class="alert alert-info hidden"></div>
-      <div class="form-grid">
-        <div class="form-group span-2">
-          <label for="full_name">Customer Name *</label>
+    {% endif %}
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="plan_id">Plan</label>
+        <select id="plan_id" name="plan_id">
+          {% for p in plans %}
+            <option value="{{ p.id }}"
+              {% if (form_data.plan_id and form_data.plan_id == (p.id|string)) or (not form_data and sub and sub.plan_id == p.id) %}selected{% endif %}>
+              {{ p.name|upper }} BOTS{% if p.default_amount_minor > 0 %} ({{ p.default_amount_minor|money(p.currency) }}){% endif %}
+            </option>
+          {% endfor %}
+          <option value="" {% if (form_data and form_data.plan_id == '') or (not form_data and sub and not sub.plan_id) %}selected{% endif %}>CUSTOM BOTS</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="full_name">Customer Name *</label>
+        {% if sub %}
+          <input id="full_name" type="text" value="{{ sub.customer.full_name }}" disabled>
+        {% else %}
           <input id="full_name" type="text" name="full_name" list="existing-customers"
-                 autocomplete="off" placeholder="Type new name or pick existing customer" required
+                 autocomplete="off" required
                  value="{{ form_data.full_name if form_data else '' }}">
           <datalist id="existing-customers">
             {% for c in customers %}
               <option value="{{ c.full_name }}"></option>
             {% endfor %}
           </datalist>
-        </div>
-
-        <div class="form-group">
-          <label for="phone">Phone Number</label>
-          <input id="phone" type="text" name="phone" placeholder="9876543210 or +91..."
-                 value="{{ form_data.phone if form_data else '' }}">
-        </div>
-
-        <div class="form-group">
-          <label for="whatsapp_number">WhatsApp Number (optional)</label>
-          <input id="whatsapp_number" type="text" name="whatsapp_number" placeholder="Defaults to phone"
-                 value="{{ form_data.whatsapp_number if form_data else '' }}">
-        </div>
-
-        <div class="form-group">
-          <label for="telegram_username">Telegram Username</label>
-          <input id="telegram_username" type="text" name="telegram_username" placeholder="@username"
-                 value="{{ form_data.telegram_username if form_data else '' }}">
-        </div>
-
-        <div class="form-group">
-          <label for="telegram_user_id">Telegram Numeric ID (optional)</label>
-          <input id="telegram_user_id" type="number" name="telegram_user_id"
-                 value="{{ form_data.telegram_user_id if form_data else '' }}">
-        </div>
-
-        <div class="form-group span-2">
-          <label for="email">Email (optional)</label>
-          <input id="email" type="email" name="email"
-                 value="{{ form_data.email if form_data else '' }}">
-        </div>
-      </div>
-    {% endif %}
-
-    <h2 class="card-title mt-3">Subscription / Bot Details</h2>
-    <div class="form-grid">
-      <div class="form-group span-2">
-        <label for="service_name">Bot / Service Name *</label>
-        <input id="service_name" type="text" name="service_name" placeholder="e.g. Bank Bot" required
-               value="{{ form_data.service_name if form_data else (sub.service_name if sub else '') }}">
+        {% endif %}
       </div>
 
       <div class="form-group">
-        <label for="plan_id">Subscription Plan</label>
-        <select id="plan_id" name="plan_id">
-          <option value="">Custom / Manual</option>
-          {% for p in plans %}
-            <option value="{{ p.id }}"
-              {% if (form_data.plan_id and form_data.plan_id == (p.id|string)) or (not form_data and sub and sub.plan_id == p.id) %}selected{% endif %}>
-              {{ p.name }}{% if p.default_amount_minor > 0 %} — {{ p.default_amount_minor|money(p.currency) }}{% endif %}
-            </option>
-          {% endfor %}
-        </select>
+        <label for="contact_app">Contact App</label>
+        <input id="contact_app" type="text" name="contact_app" list="contact-apps"
+               placeholder="WhatsApp / Telegram"
+               value="{{ form_data.contact_app if form_data else (sub.contact_app or '' if sub else '') }}">
+        <datalist id="contact-apps">
+          <option value="Telegram"></option>
+          <option value="WhatsApp"></option>
+          <option value="Phone"></option>
+          <option value="Instagram"></option>
+          <option value="Discord"></option>
+          <option value="Email"></option>
+        </datalist>
       </div>
 
       <div class="form-group">
-        <label for="amount">Price ₹ / Amount ({{ app_settings.default_currency }})</label>
-        <input id="amount" type="text" name="amount" placeholder="Plan default if blank"
-               value="{{ form_data.amount if form_data else (sub.amount_minor|money_input if sub else '') }}">
+        <label for="bot_tag">Bot Tag *</label>
+        <input id="bot_tag" type="text" name="bot_tag" placeholder="e.g. @bankfarmbot" required
+               value="{{ form_data.bot_tag if form_data else ((sub.bot_tag or sub.service_name) if sub else '') }}">
       </div>
 
       <div class="form-group">
-        <label for="start_date">Start Date *</label>
-        <input id="start_date" type="date" name="start_date" required
-               value="{{ form_data.start_date if form_data else (sub.start_date.isoformat() if sub else default_start_date) }}">
+        <label for="account_name">Account Name</label>
+        <input id="account_name" type="text" name="account_name" placeholder="e.g. @username or phone"
+               value="{{ form_data.account_name if form_data else (sub.account_name or '' if sub else '') }}">
       </div>
 
       <div class="form-group">
-        <label for="expiry_date">Renew / Expiry Date {% if not sub %}(auto if blank){% else %}*{% endif %}</label>
+        <label for="expiry_date">Renew Date {% if sub %}*{% endif %}</label>
         <input id="expiry_date" type="date" name="expiry_date" {% if sub %}required{% endif %}
                value="{{ form_data.expiry_date if form_data else (sub.expiry_date.isoformat() if sub else '') }}">
       </div>
 
       <div class="form-group">
-        <label for="currency">Currency</label>
-        <input id="currency" type="text" name="currency" maxlength="8"
-               value="{{ form_data.currency if form_data else (sub.currency if sub else app_settings.default_currency) }}">
+        <label for="amount">Price ₹</label>
+        <input id="amount" type="text" name="amount" placeholder="e.g. 300"
+               value="{{ form_data.amount if form_data else (sub.amount_minor|money_input if sub and sub.currency != 'USD' else '') }}">
       </div>
 
       <div class="form-group">
-        <label for="price_usd">Price $ (optional)</label>
-        <input id="price_usd" type="text" name="price_usd" placeholder="e.g. 5 or 10.00"
-               value="{{ form_data.price_usd if form_data else (sub.price_usd_minor|money_input if sub and sub.price_usd_minor is not none else '') }}">
+        <label for="price_usd">Price $</label>
+        <input id="price_usd" type="text" name="price_usd" placeholder="e.g. 4"
+               value="{{ form_data.price_usd if form_data else (sub.price_usd_minor|money_input if sub and sub.price_usd_minor is not none else (sub.amount_minor|money_input if sub and sub.currency == 'USD' else '')) }}">
       </div>
-
-      <div class="form-group">
-        <label for="contact_app">Contact App (optional)</label>
-        <input id="contact_app" type="text" name="contact_app" placeholder="e.g. Telegram / WhatsApp"
-               value="{{ form_data.contact_app if form_data else (sub.contact_app or '' if sub else '') }}">
-      </div>
-
-      <div class="form-group">
-        <label for="bot_tag">Bot Tag (optional)</label>
-        <input id="bot_tag" type="text" name="bot_tag" placeholder="e.g. @bankfarmbot"
-               value="{{ form_data.bot_tag if form_data else (sub.bot_tag or '' if sub else '') }}">
-      </div>
-
-      <div class="form-group span-2">
-        <label for="account_name">Account Name (optional)</label>
-        <input id="account_name" type="text" name="account_name" placeholder="e.g. @customer_account"
-               value="{{ form_data.account_name if form_data else (sub.account_name or '' if sub else '') }}">
-      </div>
-
-      {% if not sub %}
-      <div class="form-group span-2">
-        <label for="payment_method">Initial Payment Method</label>
-        <select id="payment_method" name="payment_method">
-          <option value="upi">UPI</option>
-          <option value="bank">Bank Transfer</option>
-          <option value="cash">Cash</option>
-          <option value="telegram">Telegram</option>
-          <option value="other">Other</option>
-        </select>
-      </div>
-      {% endif %}
-
-      <div class="form-group span-2">
-        <label for="notes">Notes</label>
-        <textarea id="notes" name="notes">{{ form_data.notes if form_data else (sub.notes or '' if sub else '') }}</textarea>
-      </div>
-
-      <div class="form-group span-2">
-        <label class="checkbox-row">
-          <input type="checkbox" name="suppress_reminders" value="true"
-                 {% if (form_data and form_data.suppress_reminders) or (sub and sub.suppress_reminders) %}checked{% endif %}>
-          Suppress automated Telegram reminders for this subscription
-        </label>
-      </div>
-
-      {% if not sub %}
-      <div class="form-group span-2">
-        <label class="checkbox-row">
-          <input type="checkbox" name="record_initial_payment" value="true"
-                 {% if form_data and form_data.record_initial_payment %}checked{% endif %}>
-          Also record this amount as an initial completed payment in Ledger
-        </label>
-      </div>
-      {% endif %}
     </div>
 
     <div class="actions-row mt-2">
-      <button type="submit" class="btn btn-primary">{{ 'Save Changes' if sub else 'Save Subscription' }}</button>
+      <button type="submit" class="btn btn-primary">{{ 'Save Changes' if sub else 'Save' }}</button>
       <a href="{{ '/subscriptions/' ~ sub.id if sub else '/subscriptions' }}" class="btn btn-secondary">Cancel</a>
     </div>
   </form>

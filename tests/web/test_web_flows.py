@@ -111,21 +111,26 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
         assert r_dash.status_code == 200
         assert "Overview" in r_dash.text
 
-        # 8. Unified form creates customer + subscription #1 (XSS payload MUST be escaped)
+        # 8. Minimal unified form creates customer + subscription #1 (XSS MUST be escaped)
         assert client.get("/customers/new").status_code == 303
+        r_form = client.get("/subscriptions/new")
+        assert r_form.status_code == 200
+        # Ensure extra fields removed from form
+        for removed in ("telegram_user_id", "record_initial_payment", "suppress_reminders"):
+            assert f'name="{removed}"' not in r_form.text
+
         r_sub1 = client.post(
             "/subscriptions/new",
             data={
                 "csrf_token": csrf,
-                "full_name": "Rahul <script>alert(1)</script>",
-                "phone": "9876543210",
-                "telegram_username": "@rahul_web",
-                "service_name": "Trading Bot",
                 "plan_id": "1",
-                "start_date": "2026-12-01",
+                "full_name": "Rahul <script>alert(1)</script>",
+                "contact_app": "Telegram",
+                "bot_tag": "@tradingbot",
+                "account_name": "@rahul_web",
                 "expiry_date": "2027-01-01",
                 "amount": "499",
-                "notes": "<b>VIP</b>",
+                "price_usd": "6",
             },
         )
         assert r_sub1.status_code == 303
@@ -149,12 +154,12 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
             "/subscriptions/new",
             data={
                 "csrf_token": csrf,
-                "full_name": "  rahul <script>alert(1)</script>  ",
-                "email": "rahul@example.com",  # fills previously blank email
-                "service_name": "Bank Bot",
                 "plan_id": "1",
-                "start_date": "2026-12-01",
-                "expiry_date": "2027-01-15",
+                "full_name": "  rahul <script>alert(1)</script>  ",
+                "contact_app": "WhatsApp",
+                "bot_tag": "@bankbot",
+                "account_name": "9876543210",  # infers phone/WA into previously blank fields
+                "expiry_date": "2026-12-20",  # already expired date allowed cleanly
                 "amount": "300",
             },
         )
@@ -232,13 +237,13 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
         assert client.post("/logout", data={"csrf_token": csrf}).status_code == 303
         assert client.get("/").status_code == 303
 
-    # Verify final DB state directly: 1 reused customer, 2 subscriptions, email enriched
+    # Verify final DB state: 1 reused customer, TG inferred on #1, phone inferred on #2
     engine, factory = create_engine_and_factory(db_url)
     async with factory() as session:
         custs = list((await session.scalars(select(Customer))).all())
         assert len(custs) == 1
+        assert custs[0].telegram_username == "rahul_web"
         assert custs[0].phone == "919876543210"
-        assert custs[0].email == "rahul@example.com"
         assert len((await session.scalars(select(Subscription))).all()) == 2
         assert len((await session.scalars(select(Payment))).all()) == 1
     await engine.dispose()
