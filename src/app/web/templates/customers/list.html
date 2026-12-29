@@ -9,7 +9,7 @@
   <div class="actions-row">
     <a href="/export/customers" class="btn btn-secondary">Export CSV</a>
     <a href="/export/customers.docx" class="btn btn-secondary">Export DOCX</a>
-    <a href="/customers/new" class="btn btn-primary">+ Add Customer</a>
+    <a href="/subscriptions/new" class="btn btn-primary">+ Add Customer / Sub</a>
   </div>
 </div>
 
@@ -65,7 +65,7 @@
       </table>
     </div>
   {% else %}
-    <div class="empty-state">No customers found. <a href="/customers/new">Add your first customer</a>.</div>
+    <div class="empty-state">No customers found. <a href="/subscriptions/new">Add your first customer &amp; subscription</a>.</div>
   {% endif %}
 </div>
 {% endblock %}

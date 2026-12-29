@@ -149,6 +149,86 @@ async def create_customer(
     return customer
 
 
+async def find_customer_by_name(session: AsyncSession, full_name: str) -> Customer | None:
+    """Case-insensitive, whitespace-trimmed lookup for an existing active customer."""
+    clean = full_name.strip().lower()
+    if not clean:
+        return None
+    return await session.scalar(
+        select(Customer)
+        .where(
+            Customer.is_archived.is_(False),
+            func.lower(func.trim(Customer.full_name)) == clean,
+        )
+        .order_by(Customer.id)
+        .limit(1)
+    )
+
+
+async def find_or_create_customer(
+    session: AsyncSession,
+    *,
+    full_name: str,
+    phone: str | None = None,
+    whatsapp_number: str | None = None,
+    telegram_username: str | None = None,
+    telegram_user_id: int | None = None,
+    email: str | None = None,
+    notes: str | None = None,
+    default_country_code: str = "91",
+    actor_type: ActorType = ActorType.WEB_ADMIN,
+    actor_id: str = "admin",
+) -> tuple[Customer, bool]:
+    """Return (customer, created). Reuses an existing customer matched by name.
+
+    When reusing, only blank contact fields are filled in so existing details are never clobbered.
+    """
+    existing = await find_customer_by_name(session, full_name)
+    if existing is None:
+        customer = await create_customer(
+            session,
+            full_name=full_name,
+            phone=phone,
+            whatsapp_number=whatsapp_number,
+            telegram_username=telegram_username,
+            telegram_user_id=telegram_user_id,
+            email=email,
+            notes=notes,
+            default_country_code=default_country_code,
+            actor_type=actor_type,
+            actor_id=actor_id,
+        )
+        return customer, True
+
+    cleaned = _normalize_contacts(
+        full_name=full_name,
+        phone=phone,
+        whatsapp_number=whatsapp_number,
+        telegram_username=telegram_username,
+        telegram_user_id=telegram_user_id,
+        email=email,
+        default_country_code=default_country_code,
+    )
+    updated_fields: list[str] = []
+    for field in ("phone", "whatsapp_number", "telegram_username", "telegram_user_id", "email"):
+        new_val = cleaned[field]
+        if getattr(existing, field) is None and new_val is not None:
+            setattr(existing, field, new_val)
+            updated_fields.append(field)
+    if updated_fields:
+        await session.flush()
+        await record_audit(
+            session,
+            actor_type=actor_type,
+            actor_id=actor_id,
+            action="customer.enrich",
+            entity_type="customer",
+            entity_id=existing.id,
+            metadata={"fields": updated_fields},
+        )
+    return existing, False
+
+
 async def update_customer(
     session: AsyncSession,
     customer_id: int,

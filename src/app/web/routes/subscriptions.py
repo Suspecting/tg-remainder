@@ -22,7 +22,12 @@ from app.domain.enums import (
 from app.domain.errors import ConflictError, NotFoundError, ValidationDomainError
 from app.domain.money import format_minor_amount, parse_amount_to_minor
 from app.domain.phone import format_phone_display
-from app.services.customer_service import list_customers
+from app.services.customer_service import (
+    find_customer_by_name,
+    find_or_create_customer,
+    get_customer,
+    list_customers,
+)
 from app.services.notification_service import send_manual_reminder
 from app.services.plan_service import list_plans
 from app.services.settings_service import load_settings
@@ -134,6 +139,30 @@ async def subscription_preview_extend(
     )
 
 
+@router.get("/lookup-customer")
+async def subscription_lookup_customer(
+    name: str = Query(default=""),
+    db: AsyncSession = Depends(get_db),
+    _admin: AdminUser = Depends(require_admin),
+):
+    customer = await find_customer_by_name(db, name)
+    if customer is None:
+        return JSONResponse({"found": False})
+    contact_parts = []
+    if customer.whatsapp_number or customer.phone:
+        contact_parts.append(format_phone_display(customer.whatsapp_number or customer.phone))
+    if customer.telegram_username:
+        contact_parts.append(f"@{customer.telegram_username}")
+    return JSONResponse(
+        {
+            "found": True,
+            "id": customer.id,
+            "full_name": customer.full_name,
+            "contact": " | ".join(contact_parts) or "No contact saved",
+        }
+    )
+
+
 @router.get("/new")
 async def subscription_new_form(
     request: Request,
@@ -146,6 +175,22 @@ async def subscription_new_form(
     today = clock.today(app_settings.timezone)
     customers = await list_customers(db, include_archived=False, limit=1000)
     plans = await list_plans(db, active_only=True)
+    prefill: dict[str, object] = {}
+    if customer_id is not None:
+        try:
+            c = await get_customer(db, customer_id)
+            prefill = {
+                "full_name": c.full_name,
+                "phone": format_phone_display(c.phone) if c.phone else "",
+                "whatsapp_number": (
+                    format_phone_display(c.whatsapp_number) if c.whatsapp_number else ""
+                ),
+                "telegram_username": f"@{c.telegram_username}" if c.telegram_username else "",
+                "telegram_user_id": str(c.telegram_user_id or ""),
+                "email": c.email or "",
+            }
+        except NotFoundError:
+            prefill = {}
     return await render_page(
         request,
         "subscriptions/form.html",
@@ -159,7 +204,7 @@ async def subscription_new_form(
             "selected_customer_id": customer_id,
             "default_start_date": today.isoformat(),
             "error": None,
-            "form_data": {},
+            "form_data": prefill,
         },
     )
 
@@ -167,7 +212,12 @@ async def subscription_new_form(
 @router.post("/new")
 async def subscription_create_submit(
     request: Request,
-    customer_id: str = Form(""),
+    full_name: str = Form(""),
+    phone: str = Form(""),
+    whatsapp_number: str = Form(""),
+    telegram_username: str = Form(""),
+    telegram_user_id: str = Form(""),
+    email: str = Form(""),
     service_name: str = Form(""),
     plan_id: str = Form(""),
     start_date: str = Form(""),
@@ -190,7 +240,12 @@ async def subscription_create_submit(
     app_settings = await load_settings(db)
     today = clock.today(app_settings.timezone)
     form_data = {
-        "customer_id": customer_id,
+        "full_name": full_name,
+        "phone": phone,
+        "whatsapp_number": whatsapp_number,
+        "telegram_username": telegram_username,
+        "telegram_user_id": telegram_user_id,
+        "email": email,
         "service_name": service_name,
         "plan_id": plan_id,
         "start_date": start_date,
@@ -206,7 +261,20 @@ async def subscription_create_submit(
         "record_initial_payment": bool(record_initial_payment),
     }
     try:
-        cid = int(customer_id)
+        tg_id_val = int(telegram_user_id.strip()) if telegram_user_id.strip() else None
+        customer, created_customer = await find_or_create_customer(
+            db,
+            full_name=full_name,
+            phone=phone or None,
+            whatsapp_number=whatsapp_number or None,
+            telegram_username=telegram_username or None,
+            telegram_user_id=tg_id_val,
+            email=email or None,
+            notes=None,
+            default_country_code=app_settings.default_country_code,
+            actor_type=ActorType.WEB_ADMIN,
+            actor_id=admin.username,
+        )
         pid = int(plan_id) if plan_id.strip().isdigit() else None
         start_dt = parse_iso_date(start_date) if start_date.strip() else today
         expiry_dt = parse_iso_date(expiry_date) if expiry_date.strip() else None
@@ -214,7 +282,7 @@ async def subscription_create_submit(
         usd_minor = parse_amount_to_minor(price_usd) if price_usd.strip() else None
         sub = await create_subscription(
             db,
-            customer_id=cid,
+            customer_id=customer.id,
             service_name=service_name,
             plan_id=pid,
             start_date=start_dt,
@@ -251,13 +319,17 @@ async def subscription_create_submit(
                 "sub": None,
                 "customers": customers,
                 "plans": plans,
-                "selected_customer_id": int(customer_id) if customer_id.isdigit() else None,
+                "selected_customer_id": None,
                 "default_start_date": start_date or today.isoformat(),
                 "error": str(exc),
                 "form_data": form_data,
             },
         )
-    return redirect_with_flash(f"/subscriptions/{sub.id}", "Subscription created.")
+    if created_customer:
+        msg = f"Created customer '{customer.full_name}' and added subscription."
+    else:
+        msg = f"Added subscription under existing customer '{customer.full_name}'."
+    return redirect_with_flash(f"/subscriptions/{sub.id}", msg)
 
 
 @router.get("/{subscription_id}")

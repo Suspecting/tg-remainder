@@ -111,40 +111,54 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
         assert r_dash.status_code == 200
         assert "Overview" in r_dash.text
 
-        # 8. Create customer containing XSS payload — MUST be escaped in HTML
-        r_cust = client.post(
-            "/customers/new",
+        # 8. Unified form creates customer + subscription #1 (XSS payload MUST be escaped)
+        assert client.get("/customers/new").status_code == 303
+        r_sub1 = client.post(
+            "/subscriptions/new",
             data={
                 "csrf_token": csrf,
                 "full_name": "Rahul <script>alert(1)</script>",
                 "phone": "9876543210",
                 "telegram_username": "@rahul_web",
-                "notes": "<b>VIP</b>",
-            },
-        )
-        assert r_cust.status_code == 303
-        cust_url = r_cust.headers["location"]
-        r_cust_page = client.get(cust_url)
-        assert r_cust_page.status_code == 200
-        assert "<script>alert(1)</script>" not in r_cust_page.text
-        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in r_cust_page.text
-
-        # 9. Create subscription expiring in 3 days (2027-01-01)
-        r_sub = client.post(
-            "/subscriptions/new",
-            data={
-                "csrf_token": csrf,
-                "customer_id": cust_url.rsplit("/", 1)[1],
                 "service_name": "Trading Bot",
                 "plan_id": "1",
                 "start_date": "2026-12-01",
                 "expiry_date": "2027-01-01",
                 "amount": "499",
+                "notes": "<b>VIP</b>",
             },
         )
-        assert r_sub.status_code == 303
-        sub_url = r_sub.headers["location"]
+        assert r_sub1.status_code == 303
+        sub_url = r_sub1.headers["location"]
         sub_id = int(sub_url.rsplit("/", 1)[1])
+
+        r_sub_page = client.get(sub_url)
+        assert r_sub_page.status_code == 200
+        assert "<script>alert(1)</script>" not in r_sub_page.text
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in r_sub_page.text
+
+        # 9. Lookup endpoint finds existing customer case-insensitively
+        r_lookup = client.get(
+            "/subscriptions/lookup-customer",
+            params={"name": "  rahul <script>alert(1)</script>  "},
+        )
+        assert r_lookup.status_code == 200 and r_lookup.json()["found"] is True
+
+        # 9b. Submitting SAME customer name again reuses customer (adds 2nd subscription)
+        r_sub2 = client.post(
+            "/subscriptions/new",
+            data={
+                "csrf_token": csrf,
+                "full_name": "  rahul <script>alert(1)</script>  ",
+                "email": "rahul@example.com",  # fills previously blank email
+                "service_name": "Bank Bot",
+                "plan_id": "1",
+                "start_date": "2026-12-01",
+                "expiry_date": "2027-01-15",
+                "amount": "300",
+            },
+        )
+        assert r_sub2.status_code == 303
 
         # 10. Live extend preview endpoint
         r_prev = client.get(f"/subscriptions/preview-extend?sub_id={sub_id}&plan_id=1")
@@ -218,10 +232,13 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
         assert client.post("/logout", data={"csrf_token": csrf}).status_code == 303
         assert client.get("/").status_code == 303
 
-    # Verify final DB state directly
+    # Verify final DB state directly: 1 reused customer, 2 subscriptions, email enriched
     engine, factory = create_engine_and_factory(db_url)
     async with factory() as session:
-        assert len((await session.scalars(select(Customer))).all()) == 1
-        assert len((await session.scalars(select(Subscription))).all()) == 1
+        custs = list((await session.scalars(select(Customer))).all())
+        assert len(custs) == 1
+        assert custs[0].phone == "919876543210"
+        assert custs[0].email == "rahul@example.com"
+        assert len((await session.scalars(select(Subscription))).all()) == 2
         assert len((await session.scalars(select(Payment))).all()) == 1
     await engine.dispose()

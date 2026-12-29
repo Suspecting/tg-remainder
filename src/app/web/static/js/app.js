@@ -171,6 +171,44 @@
   if (previewBtn) {
     previewBtn.addEventListener("click", runTemplatePreview);
   }
+
+  // Live existing-customer match hint on unified /subscriptions/new form
+  var fullNameInput = document.getElementById("full_name");
+  var matchBanner = document.getElementById("customer-match-banner");
+  if (fullNameInput && matchBanner) {
+    var lookupTimer = null;
+    var checkExisting = function () {
+      var name = fullNameInput.value.trim();
+      if (!name) {
+        matchBanner.classList.add("hidden");
+        matchBanner.textContent = "";
+        return;
+      }
+      fetch("/subscriptions/lookup-customer?name=" + encodeURIComponent(name), {
+        headers: { Accept: "application/json" },
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.found) {
+            matchBanner.textContent =
+              "Existing customer found: " + data.full_name +
+              " (" + data.contact + ") — this subscription will be added under their profile (blank contact fields will be filled; existing details stay intact).";
+            matchBanner.classList.remove("hidden");
+          } else {
+            matchBanner.classList.add("hidden");
+            matchBanner.textContent = "";
+          }
+        })
+        .catch(function () {});
+    };
+    fullNameInput.addEventListener("input", function () {
+      if (lookupTimer) clearTimeout(lookupTimer);
+      lookupTimer = setTimeout(checkExisting, 220);
+    });
+    fullNameInput.addEventListener("change", checkExisting);
+    if (fullNameInput.value.trim()) checkExisting();
+  }
+
   document.addEventListener("click", function (ev) {
     var presetBtn = ev.target.closest("[data-template-preset]");
     if (!presetBtn || !tplTextarea) return;

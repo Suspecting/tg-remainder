@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Form, Query, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AdminUser
@@ -48,19 +49,9 @@ async def customers_list(
 
 
 @router.get("/new")
-async def customer_new_form(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    admin: AdminUser = Depends(require_admin),
-):
-    return await render_page(
-        request,
-        "customers/form.html",
-        db=db,
-        admin=admin,
-        active_nav="customers",
-        context={"customer": None, "error": None, "form_data": {}},
-    )
+async def customer_new_form(_admin: AdminUser = Depends(require_admin)):
+    # Unified form: redirect /customers/new straight to /subscriptions/new.
+    return RedirectResponse(url="/subscriptions/new", status_code=303)
 
 
 @router.post("/new")
