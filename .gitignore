@@ -29,3 +29,6 @@ build/
 # Local VPS distribution bundles (contain pre-configured .env secrets)
 tg-reminder-vps-windows/
 tg-reminder-vps-windows.zip
+tg-reminder-login-update/
+tg-reminder-time-fix-patch/
+tg-reminder-time-fix-patch.zip

@@ -51,10 +51,34 @@ class ReminderScheduler:
     def running(self) -> bool:
         return bool(self._scheduler.running)
 
-    async def _run_sweep(self) -> None:
+    async def _run_sweep(
+        self,
+        *,
+        enforce_schedule_window: bool = False,
+        trigger_name: str = "daily",
+    ) -> None:
         if self._sender is None or not self._recipient_chat_ids:
             return
         try:
+            if enforce_schedule_window:
+                async with self._session_factory() as session:
+                    settings = await load_settings(session)
+                now_local = self._clock.now_local(settings.timezone)
+                current_minutes = now_local.hour * 60 + now_local.minute
+                scheduled_minutes = settings.reminder_hour * 60 + settings.reminder_minute
+                if current_minutes < scheduled_minutes:
+                    logger.info(
+                        "Skipping %s sweep: local time %02d:%02d is before scheduled "
+                        "%02d:%02d %s.",
+                        trigger_name,
+                        now_local.hour,
+                        now_local.minute,
+                        settings.reminder_hour,
+                        settings.reminder_minute,
+                        settings.timezone,
+                    )
+                    return
+
             summary = await run_reminder_sweep(
                 session_factory=self._session_factory,
                 sender=self._sender,
@@ -62,14 +86,24 @@ class ReminderScheduler:
                 clock=self._clock,
             )
             logger.info(
-                "Reminder sweep finished: checked=%s sent=%s dup=%s failed=%s",
+                "Reminder sweep (%s) finished: checked=%s sent=%s dup=%s failed=%s",
+                trigger_name,
                 summary.checked,
                 summary.sent,
                 summary.skipped_duplicate,
                 summary.failed,
             )
         except Exception:
-            logger.exception("Unhandled error in reminder sweep.")
+            logger.exception("Unhandled error in reminder sweep (%s).", trigger_name)
+
+    async def _run_daily_sweep(self) -> None:
+        await self._run_sweep(enforce_schedule_window=False, trigger_name="daily")
+
+    async def _run_startup_catchup_sweep(self) -> None:
+        await self._run_sweep(enforce_schedule_window=True, trigger_name="startup_catchup")
+
+    async def _run_hourly_catchup_sweep(self) -> None:
+        await self._run_sweep(enforce_schedule_window=True, trigger_name="hourly_catchup")
 
     async def _run_retries(self) -> None:
         if self._sender is None or not self._recipient_chat_ids:
@@ -100,17 +134,25 @@ class ReminderScheduler:
             settings = await load_settings(session)
         self._configure_jobs(settings.timezone, settings.reminder_hour, settings.reminder_minute)
         self._scheduler.start()
+        tz = ZoneInfo(settings.timezone)
+        daily_job = self._scheduler.get_job(JOB_DAILY_SWEEP)
+        next_run = (
+            daily_job.next_run_time.astimezone(tz).strftime("%Y-%m-%d %H:%M %Z")
+            if daily_job and daily_job.next_run_time
+            else "unknown"
+        )
         logger.info(
-            "Scheduler started (daily sweep %02d:%02d %s).",
+            "Scheduler started (daily sweep %02d:%02d %s, next run: %s).",
             settings.reminder_hour,
             settings.reminder_minute,
             settings.timezone,
+            next_run,
         )
 
     def _configure_jobs(self, tz_name: str, hour: int, minute: int) -> None:
         tz = ZoneInfo(tz_name)
         self._scheduler.add_job(
-            self._run_sweep,
+            self._run_daily_sweep,
             trigger=CronTrigger(hour=hour, minute=minute, timezone=tz),
             id=JOB_DAILY_SWEEP,
             replace_existing=True,
@@ -119,14 +161,14 @@ class ReminderScheduler:
             misfire_grace_time=3600,
         )
         self._scheduler.add_job(
-            self._run_sweep,
+            self._run_startup_catchup_sweep,
             trigger=DateTrigger(run_date=datetime.now(tz=UTC) + timedelta(seconds=15)),
             id=JOB_STARTUP_CATCHUP,
             replace_existing=True,
             max_instances=1,
         )
         self._scheduler.add_job(
-            self._run_sweep,
+            self._run_hourly_catchup_sweep,
             trigger=IntervalTrigger(hours=1),
             id=JOB_HOURLY_SWEEP,
             replace_existing=True,
@@ -157,7 +199,7 @@ class ReminderScheduler:
         async with self._session_factory() as session:
             settings = await load_settings(session)
         tz = ZoneInfo(settings.timezone)
-        self._scheduler.reschedule_job(
+        daily_job = self._scheduler.reschedule_job(
             JOB_DAILY_SWEEP,
             trigger=CronTrigger(
                 hour=settings.reminder_hour,
@@ -169,11 +211,17 @@ class ReminderScheduler:
             JOB_SESSION_CLEANUP,
             trigger=CronTrigger(hour=3, minute=30, timezone=tz),
         )
+        next_run = (
+            daily_job.next_run_time.astimezone(tz).strftime("%Y-%m-%d %H:%M %Z")
+            if daily_job and daily_job.next_run_time
+            else "unknown"
+        )
         logger.info(
-            "Scheduler rescheduled daily sweep to %02d:%02d %s.",
+            "Scheduler rescheduled daily sweep to %02d:%02d %s (next run: %s).",
             settings.reminder_hour,
             settings.reminder_minute,
             settings.timezone,
+            next_run,
         )
 
     def shutdown(self) -> None:

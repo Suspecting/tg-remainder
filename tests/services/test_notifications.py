@@ -9,6 +9,7 @@ from tests.fakes import FakeClock, FakeTelegramSender
 
 from app.db.models import NotificationLog
 from app.domain.enums import NotificationStatus, SubscriptionStatus
+from app.scheduler.jobs import ReminderScheduler
 from app.services.customer_service import create_customer
 from app.services.notification_service import (
     TelegramSendError,
@@ -17,6 +18,7 @@ from app.services.notification_service import (
     send_manual_reminder,
 )
 from app.services.plan_service import get_plan_by_code
+from app.services.settings_service import update_settings
 from app.services.subscription_service import (
     change_subscription_status,
     create_subscription,
@@ -210,3 +212,99 @@ async def test_snooze_retry_and_manual_send(db_factory) -> None:
         logs = list((await session.scalars(select(NotificationLog))).all())
         assert len(logs) == 3
         assert sum(1 for row in logs if row.status == NotificationStatus.SENT) == 3
+
+
+async def test_scheduler_waits_for_configured_reminder_time(db_factory) -> None:
+    """Catch-up/hourly sweeps must NOT fire at midnight when reminder time is 13:00 IST."""
+    sender = FakeTelegramSender()
+    admins = frozenset({1001})
+    clock = FakeClock.at_local(2027, 1, 2, 0, 5)  # 00:05 IST (just after midnight)
+
+    async with db_factory() as session:
+        plan = await get_plan_by_code(session, "1m")
+        assert plan is not None
+        await update_settings(
+            session,
+            {
+                "timezone": "Asia/Kolkata",
+                "reminder_hour": "13",
+                "reminder_minute": "0",
+            },
+        )
+        cust = await create_customer(session, full_name="Midnight Test")
+        await create_subscription(
+            session,
+            customer_id=cust.id,
+            service_name="Farm Bot",
+            plan_id=plan.id,
+            start_date=date(2026, 12, 5),
+            expiry_date=date(2027, 1, 5),  # exactly 3 days left on 2027-01-02
+            amount_minor=30000,
+        )
+        await session.commit()
+
+    scheduler = ReminderScheduler(
+        session_factory=db_factory,
+        sender=sender,
+        recipient_chat_ids=admins,
+        clock=clock,
+    )
+
+    # 00:05 IST: startup catch-up and hourly sweep MUST skip.
+    await scheduler._run_startup_catchup_sweep()
+    await scheduler._run_hourly_catchup_sweep()
+    assert len(sender.messages) == 0
+
+    # 12:59 IST: still before 13:00 -> MUST skip.
+    clock.advance(hours=12, minutes=54)
+    await scheduler._run_hourly_catchup_sweep()
+    assert len(sender.messages) == 0
+
+    # 13:00 IST: daily sweep fires once.
+    clock.advance(minutes=1)
+    await scheduler._run_daily_sweep()
+    assert len(sender.messages) == 1
+
+    # 14:00 IST: hourly catch-up runs after 13:00, DB dedup ensures zero duplicates.
+    clock.advance(hours=1)
+    await scheduler._run_hourly_catchup_sweep()
+    assert len(sender.messages) == 1
+
+
+async def test_scheduler_catchup_fires_after_scheduled_time(db_factory) -> None:
+    """If the VPS was down at 13:00 IST and restarts at 15:00 IST, catch-up DOES send."""
+    sender = FakeTelegramSender()
+    admins = frozenset({1001})
+    clock = FakeClock.at_local(2027, 1, 2, 15, 0)  # 15:00 IST (after 13:00)
+
+    async with db_factory() as session:
+        plan = await get_plan_by_code(session, "1m")
+        assert plan is not None
+        await update_settings(
+            session,
+            {
+                "timezone": "Asia/Kolkata",
+                "reminder_hour": "13",
+                "reminder_minute": "0",
+            },
+        )
+        cust = await create_customer(session, full_name="Catchup Test")
+        await create_subscription(
+            session,
+            customer_id=cust.id,
+            service_name="Farm Bot",
+            plan_id=plan.id,
+            start_date=date(2026, 12, 5),
+            expiry_date=date(2027, 1, 5),
+            amount_minor=30000,
+        )
+        await session.commit()
+
+    scheduler = ReminderScheduler(
+        session_factory=db_factory,
+        sender=sender,
+        recipient_chat_ids=admins,
+        clock=clock,
+    )
+    await scheduler._run_startup_catchup_sweep()
+    assert len(sender.messages) == 1
