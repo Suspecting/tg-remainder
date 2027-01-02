@@ -39,6 +39,17 @@ def _format_settings_view(s: AppSettingsSnapshot) -> tuple[str, InlineKeyboardMa
             else "Custom"
         )
     )
+    stages: list[str] = []
+    if s.remind_3d_enabled:
+        stages.append(f"{s.expiring_window_days}d before")
+    if s.remind_1d_enabled:
+        stages.append("1d before")
+    if s.remind_0d_enabled:
+        stages.append("expiry day")
+    if s.remind_overdue_enabled:
+        stages.append("overdue")
+    stages_str = ", ".join(stages) if stages else "None (all disabled)"
+
     text = (
         "⚙ <b>Bot &amp; Reminder Settings</b>\n\n"
         f"💳 <b>Payment Info:</b> {html.escape(s.payment_info)}\n"
@@ -46,6 +57,7 @@ def _format_settings_view(s: AppSettingsSnapshot) -> tuple[str, InlineKeyboardMa
         f"🕘 <b>Daily Reminder:</b> {s.reminder_hour:02d}:{s.reminder_minute:02d} "
         f"({html.escape(s.timezone)})\n"
         f"📅 <b>Alert Window:</b> {s.expiring_window_days} day(s) before expiry\n"
+        f"🔔 <b>Active Alerts:</b> {html.escape(stages_str)}\n"
         f"💰 <b>Currency:</b> {html.escape(s.default_currency)}"
     )
     kb = InlineKeyboardMarkup(
@@ -126,8 +138,11 @@ async def st_pay_entry(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
     await query.answer()
     await query.message.reply_text(
         "💳 Send your new <b>Payment / UPI Info</b> "
-        "(e.g. <code>UPI: yourname@upi</code>) or /cancel:",
+        "(e.g. <code>UPI: yourname@upi</code>):",
         parse_mode=ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("Cancel", callback_data="st:cancel")]]
+        ),
     )
     return ST_SET_PAYMENT
 
@@ -169,8 +184,11 @@ async def st_time_entry(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     await query.answer()
     await query.message.reply_text(
         "🕘 Send daily reminder time in 24-hour <b>HH:MM</b> format "
-        "(e.g. <code>09:00</code> or <code>20:30</code>) or /cancel:",
+        "(e.g. <code>09:00</code> or <code>13:00</code>):",
         parse_mode=ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("Cancel", callback_data="st:cancel")]]
+        ),
     )
     return ST_SET_TIME
 
@@ -199,10 +217,26 @@ async def st_time_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
         await runtime.on_schedule_change()
     text, kb = _format_settings_view(snap)
     await update.message.reply_text(
-        f"✅ <b>Daily reminder rescheduled to {hour:02d}:{minute:02d}!</b>\n\n" + text,
+        f"✅ <b>Daily reminder rescheduled to {hour:02d}:{minute:02d} "
+        f"({html.escape(snap.timezone)})!</b>\n\n" + text,
         parse_mode=ParseMode.HTML,
         reply_markup=kb,
     )
+    return ConversationHandler.END
+
+
+async def st_cancel_cb(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    if query is None:
+        return ConversationHandler.END
+    runtime = await verify_admin(update, context, "cb:st:cancel")
+    if runtime is None:
+        return ConversationHandler.END
+    await query.answer("Cancelled.")
+    async with runtime.session_factory() as session:
+        snap = await load_settings(session)
+    text, kb = _format_settings_view(snap)
+    await _safe_edit(query, text, kb)
     return ConversationHandler.END
 
 
@@ -216,6 +250,9 @@ def build_settings_conversation() -> ConversationHandler:
             ST_SET_PAYMENT: [MessageHandler(filters.TEXT & ~filters.COMMAND, st_pay_save)],
             ST_SET_TIME: [MessageHandler(filters.TEXT & ~filters.COMMAND, st_time_save)],
         },
-        fallbacks=[CommandHandler("cancel", cmd_cancel)],
+        fallbacks=[
+            CommandHandler("cancel", cmd_cancel),
+            CallbackQueryHandler(st_cancel_cb, pattern=r"^st:cancel$"),
+        ],
         per_message=False,
     )

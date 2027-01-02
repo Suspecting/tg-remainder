@@ -98,6 +98,7 @@ async def customer_create(
         await db.commit()
     except (ValueError, ValidationDomainError) as exc:
         await db.rollback()
+        await db.refresh(admin)
         return await render_page(
             request,
             "customers/form.html",
@@ -201,6 +202,7 @@ async def customer_update_submit(
         return redirect_with_flash("/customers", "Customer not found.", "error")
     except (ValueError, ValidationDomainError) as exc:
         await db.rollback()
+        await db.refresh(admin)
         customer = await get_customer(db, customer_id)
         return await render_page(
             request,

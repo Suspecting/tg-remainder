@@ -170,6 +170,44 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
         )
         assert r_sub2.status_code == 303
 
+        # 9c. Search matches main_heading, bot_tag, and account_name
+        assert "@tradingbot" in client.get("/subscriptions?q=Rein+Bot").text
+        assert "@tradingbot" in client.get("/subscriptions?q=rahul_web").text
+        assert "@bankbot" in client.get("/subscriptions?q=bankbot").text
+
+        # 9d. Edit validation error preserves typed form values (no 500 MissingGreenlet)
+        r_bad_create = client.post(
+            "/subscriptions/new",
+            data={
+                "csrf_token": csrf,
+                "main_heading": "Keep Create",
+                "plan_id": "1",
+                "full_name": "Bad Date User",
+                "bot_tag": "@badbot",
+                "expiry_date": "not-a-date",
+            },
+        )
+        assert r_bad_create.status_code == 400
+        assert "Keep Create" in r_bad_create.text
+
+        r_bad_edit = client.post(
+            f"/subscriptions/{sub_id}/edit",
+            data={
+                "csrf_token": csrf,
+                "expected_version": "1",
+                "main_heading": "Keep This Heading",
+                "plan_id": "1",
+                "contact_app": "Telegram",
+                "bot_tag": "@keepthisbot",
+                "account_name": "@keepacct",
+                "expiry_date": "not-a-date",
+                "amount": "499",
+            },
+        )
+        assert r_bad_edit.status_code == 400
+        assert "Keep This Heading" in r_bad_edit.text
+        assert "@keepthisbot" in r_bad_edit.text
+
         # 10. Live extend preview endpoint
         r_prev = client.get(f"/subscriptions/preview-extend?sub_id={sub_id}&plan_id=1")
         assert r_prev.status_code == 200
@@ -245,6 +283,30 @@ async def test_web_full_authenticated_lifecycle_and_security(tmp_path: Path) -> 
             data={"csrf_token": csrf, "reminder_template": "Bad {nope}"},
         )
         assert r_bad_tpl.status_code == 400
+
+        # 14a. Settings saves expiring_window_days & reflects dynamically on Settings page
+        r_set_save = client.post(
+            "/settings",
+            data={
+                "csrf_token": csrf,
+                "timezone": "Asia/Kolkata",
+                "reminder_hour": "13",
+                "reminder_minute": "0",
+                "expiring_window_days": "5",
+                "remind_3d_enabled": "true",
+                "default_currency": "USD",
+                "default_country_code": "91",
+                "payment_info": "UPI: test@upi",
+                "reminder_template": "Hi {name}, {service_name} due {expiry_date}",
+                "digest_threshold": "10",
+                "backup_retention_days": "30",
+            },
+        )
+        assert r_set_save.status_code == 303
+        r_set_page = client.get("/settings")
+        assert "Send reminder 5 day(s) before expiry (Primary)" in r_set_page.text
+        assert 'id="timezone-options"' in r_set_page.text
+        assert 'value="USD"' in client.get("/plans").text
 
         # 14b. Change admin username & password via /settings/account
         assert 'action="/settings/account"' in client.get("/settings").text

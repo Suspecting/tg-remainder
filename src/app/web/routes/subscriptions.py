@@ -335,6 +335,7 @@ async def subscription_create_submit(
         await db.commit()
     except (ValueError, NotFoundError, ValidationDomainError) as exc:
         await db.rollback()
+        await db.refresh(admin)
         customers = await list_customers(db, include_archived=False, limit=1000)
         plans = await list_plans(db, active_only=True)
         headings = await list_distinct_headings(db)
@@ -383,7 +384,7 @@ async def subscription_detail(
     phone_display = format_phone_display(sub.customer.whatsapp_number or sub.customer.phone)
     ctx = build_template_context(
         customer_name=sub.customer.full_name,
-        service_name=sub.service_name,
+        service_name=sub.bot_tag or sub.service_name,
         plan_name=sub.plan.name if sub.plan else "Custom Plan",
         amount_minor=sub.amount_minor,
         currency=sub.currency,
@@ -471,6 +472,16 @@ async def subscription_edit_submit(
     admin: AdminUser = Depends(require_admin),
     _csrf: None = Depends(verify_csrf),
 ):
+    form_data = {
+        "main_heading": main_heading,
+        "plan_id": plan_id,
+        "contact_app": contact_app,
+        "bot_tag": bot_tag,
+        "account_name": account_name,
+        "expiry_date": expiry_date,
+        "amount": amount,
+        "price_usd": price_usd,
+    }
     try:
         existing = await get_subscription_detail(db, subscription_id)
         clean_bot_tag = bot_tag.strip()
@@ -505,6 +516,7 @@ async def subscription_edit_submit(
         return redirect_with_flash("/subscriptions", "Subscription not found.", "error")
     except (ValueError, ConflictError, ValidationDomainError) as exc:
         await db.rollback()
+        await db.refresh(admin)
         sub = await get_subscription_detail(db, subscription_id)
         plans = await list_plans(db, active_only=False)
         headings = await list_distinct_headings(db)
@@ -523,7 +535,7 @@ async def subscription_edit_submit(
                 "selected_customer_id": sub.customer_id,
                 "default_start_date": sub.start_date.isoformat(),
                 "error": str(exc),
-                "form_data": {},
+                "form_data": form_data,
             },
         )
     return redirect_with_flash(f"/subscriptions/{sub.id}", "Subscription updated.")

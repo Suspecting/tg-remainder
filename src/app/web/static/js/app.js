@@ -95,6 +95,13 @@
     });
   });
 
+  // Re-enable submit buttons if browser restores page from bfcache (Back button)
+  window.addEventListener("pageshow", function () {
+    document.querySelectorAll('button[type="submit"][disabled]').forEach(function (b) {
+      b.disabled = false;
+    });
+  });
+
   // Live extension preview on subscription detail page
   var extForm = document.getElementById("extend-form");
   var extPreview = document.getElementById("extend-preview");
@@ -132,6 +139,19 @@
         })
         .catch(function () {});
     };
+
+    var extPlanSelect = extForm.querySelector('[name="plan_id"]');
+    var customMonthsInput = extForm.querySelector('[name="custom_months"]');
+    var customDaysInput = extForm.querySelector('[name="custom_days"]');
+    var switchToCustomIfTyped = function () {
+      var m = parseInt((customMonthsInput || {}).value || "0", 10) || 0;
+      var d = parseInt((customDaysInput || {}).value || "0", 10) || 0;
+      if (extPlanSelect && (m > 0 || d > 0) && extPlanSelect.value !== "") {
+        extPlanSelect.value = "";
+      }
+    };
+    if (customMonthsInput) customMonthsInput.addEventListener("input", switchToCustomIfTyped);
+    if (customDaysInput) customDaysInput.addEventListener("input", switchToCustomIfTyped);
 
     extForm.addEventListener("change", updatePreview);
     extForm.addEventListener("input", updatePreview);

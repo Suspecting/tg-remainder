@@ -34,6 +34,10 @@
         <input id="new_amount" type="text" name="default_amount" value="0">
       </div>
       <div class="form-group">
+        <label for="new_currency">Currency</label>
+        <input id="new_currency" type="text" name="currency" maxlength="8" value="{{ app_settings.default_currency }}">
+      </div>
+      <div class="form-group">
         <label for="new_sort">Sort Order</label>
         <input id="new_sort" type="number" name="sort_order" value="50">
       </div>

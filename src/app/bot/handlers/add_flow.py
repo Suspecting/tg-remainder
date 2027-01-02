@@ -22,7 +22,7 @@ from app.domain.dates import format_date_display, parse_iso_date
 from app.domain.enums import ActorType, PaymentSource
 from app.domain.errors import ValidationDomainError
 from app.domain.money import format_minor_amount, parse_amount_to_minor
-from app.services.customer_service import create_customer
+from app.services.customer_service import find_or_create_customer
 from app.services.plan_service import list_plans
 from app.services.settings_service import load_settings
 from app.services.subscription_service import create_subscription
@@ -225,7 +225,7 @@ async def add_confirm_cb(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     async with runtime.session_factory() as session:
         settings = await load_settings(session)
         try:
-            customer = await create_customer(
+            customer, _created = await find_or_create_customer(
                 session,
                 full_name=flow["full_name"],
                 phone=flow.get("phone"),

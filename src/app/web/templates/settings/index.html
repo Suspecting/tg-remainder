@@ -15,8 +15,16 @@
       <h2 class="card-title">Schedule &amp; Reminder Rules</h2>
       <div class="form-grid">
         <div class="form-group span-2">
-          <label for="timezone">Timezone (IANA)</label>
-          <input id="timezone" type="text" name="timezone" value="{{ app_settings.timezone }}" required>
+          <label for="timezone">Timezone (IANA, e.g. Asia/Kolkata)</label>
+          <input id="timezone" type="text" name="timezone" list="timezone-options" value="{{ app_settings.timezone }}" required>
+          <datalist id="timezone-options">
+            <option value="Asia/Kolkata"></option>
+            <option value="UTC"></option>
+            <option value="Asia/Dubai"></option>
+            <option value="Asia/Singapore"></option>
+            <option value="Europe/London"></option>
+            <option value="America/New_York"></option>
+          </datalist>
         </div>
         <div class="form-group">
           <label for="reminder_hour">Daily Hour (0–23)</label>
@@ -51,7 +59,7 @@
       <div class="stack mt-2">
         <label class="checkbox-row">
           <input type="checkbox" name="remind_3d_enabled" value="true" {% if app_settings.remind_3d_enabled %}checked{% endif %}>
-          Send reminder 3 days before expiry (Primary)
+          Send reminder {{ app_settings.expiring_window_days }} day(s) before expiry (Primary)
         </label>
         <label class="checkbox-row">
           <input type="checkbox" name="remind_1d_enabled" value="true" {% if app_settings.remind_1d_enabled %}checked{% endif %}>

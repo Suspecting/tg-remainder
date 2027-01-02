@@ -141,6 +141,9 @@ async def list_subscriptions(
             Customer.whatsapp_number.ilike(like),
             Customer.telegram_username.ilike(f"%{q.lstrip('@')}%"),
             Subscription.service_name.ilike(like),
+            Subscription.bot_tag.ilike(like),
+            Subscription.main_heading.ilike(like),
+            Subscription.account_name.ilike(like),
         ]
         if q.lstrip("#").isdigit():
             conditions.append(Subscription.id == int(q.lstrip("#")))

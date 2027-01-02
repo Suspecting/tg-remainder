@@ -42,7 +42,7 @@ async def dashboard_home(
     for sub in dash["urgent_subs"]:
         ctx = build_template_context(
             customer_name=sub.customer.full_name,
-            service_name=sub.service_name,
+            service_name=sub.bot_tag or sub.service_name,
             plan_name=sub.plan.name if sub.plan else "Custom Plan",
             amount_minor=sub.amount_minor,
             currency=sub.currency,
